@@ -1,0 +1,241 @@
+package source
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"path"
+	"strings"
+	"sync"
+	"time"
+
+	"blastmap/internal/ghapi"
+	"blastmap/internal/workflow"
+)
+
+const (
+	rawHost       = "https://raw.githubusercontent.com"
+	maxActions    = 300
+	fetchParallel = 8
+)
+
+// Remote loads files from GitHub.
+type Remote struct {
+	API *ghapi.Client
+	// Anonymous reads file contents from raw.githubusercontent.com, which does
+	// not count against the 60 requests per hour that anonymous callers get.
+	Anonymous bool
+	// RawBase overrides the raw host in tests.
+	RawBase string
+	HTTP    *http.Client
+
+	mu      sync.Mutex
+	actions map[string]*workflow.Action
+	skipped int
+}
+
+// Load reads one repository at a ref. An empty ref means the default branch.
+func (r *Remote) Load(ctx context.Context, repo, ref string) (*Files, error) {
+	if ref == "" {
+		ref = "HEAD"
+	}
+	sha, err := r.API.CommitSHA(ctx, repo, ref)
+	if err != nil {
+		return nil, err
+	}
+	return r.LoadCommit(ctx, repo, sha)
+}
+
+// LoadCommit reads one repository at a known commit.
+func (r *Remote) LoadCommit(ctx context.Context, repo, sha string) (*Files, error) {
+	tree, err := r.API.GetTree(ctx, repo, sha)
+	if err != nil {
+		return nil, err
+	}
+	f := &Files{Repo: repo, Commit: sha, Data: map[string][]byte{}}
+	if tree.Truncated {
+		f.gap("", "GitHub truncated the file list, so some files were not looked at")
+	}
+	type job struct {
+		entry ghapi.TreeEntry
+		limit int64
+	}
+	var list []job
+	manifests := 0
+	for _, e := range tree.Entries {
+		limit, ok := Wanted(e.Path)
+		if e.Type != "blob" || !ok {
+			continue
+		}
+		if e.Mode == "120000" {
+			f.gap(e.Path, "is a symlink and was skipped")
+			continue
+		}
+		if isManifest(e.Path) {
+			if manifests++; manifests > maxManifests {
+				if manifests == maxManifests+1 {
+					f.gap("", "the repository has more than 200 manifests; the rest was not read")
+				}
+				continue
+			}
+		}
+		if limit == 0 {
+			f.Data[e.Path] = nil
+			continue
+		}
+		if e.Size > limit {
+			f.gap(e.Path, "is too large and was not read")
+			continue
+		}
+		if len(list) >= maxFiles {
+			f.gap("", "too many matching files; the rest was not read")
+			break
+		}
+		list = append(list, job{e, limit})
+	}
+	var (
+		wg   sync.WaitGroup
+		mu   sync.Mutex
+		fail error
+		sem  = make(chan struct{}, fetchParallel)
+	)
+	for _, j := range list {
+		wg.Add(1)
+		sem <- struct{}{}
+		go func() {
+			defer wg.Done()
+			defer func() { <-sem }()
+			data, err := r.read(ctx, repo, sha, j.entry, j.limit)
+			mu.Lock()
+			defer mu.Unlock()
+			switch {
+			case err == nil:
+				f.Data[j.entry.Path] = data
+			case isFatal(ctx, err):
+				fail = err
+			default:
+				f.gap(j.entry.Path, "could not be downloaded: "+err.Error())
+			}
+		}()
+	}
+	wg.Wait()
+	return f, fail
+}
+
+func isFatal(ctx context.Context, err error) bool {
+	var rl *ghapi.RateLimitError
+	return ctx.Err() != nil || errors.As(err, &rl)
+}
+
+func (r *Remote) read(ctx context.Context, repo, sha string, e ghapi.TreeEntry, limit int64) ([]byte, error) {
+	if !r.Anonymous {
+		return r.API.Blob(ctx, repo, e.SHA)
+	}
+	return r.raw(ctx, repo, sha, e.Path, limit)
+}
+
+var errMissing = errors.New("not found")
+
+func (r *Remote) raw(ctx context.Context, repo, ref, p string, limit int64) ([]byte, error) {
+	base := r.RawBase
+	if base == "" {
+		base = rawHost
+	}
+	hc := r.HTTP
+	if hc == nil {
+		hc = &http.Client{Timeout: 60 * time.Second}
+	}
+	addr := base + "/" + repo + "/" + ghapi.EscapePath(ref) + "/" + ghapi.EscapePath(p)
+	var last error
+	for attempt := range 3 {
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(time.Duration(attempt) * time.Second):
+			}
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, addr, nil)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("User-Agent", "blastmap")
+		resp, err := hc.Do(req)
+		if err != nil {
+			last = errors.New("connection failed")
+			continue
+		}
+		data, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+		resp.Body.Close()
+		switch {
+		case err != nil:
+			last = errors.New("connection failed")
+		case resp.StatusCode == http.StatusNotFound:
+			return nil, errMissing
+		case resp.StatusCode != http.StatusOK:
+			last = fmt.Errorf("status %d", resp.StatusCode)
+		case int64(len(data)) > limit:
+			return nil, errors.New("file is too large")
+		default:
+			return data, nil
+		}
+	}
+	return nil, last
+}
+
+// Action loads and parses the definition of a remote action. It fits
+// analyze.Input.Actions.
+func (r *Remote) Action(ctx context.Context) func(owner, repo, dir, ref string) (*workflow.Action, bool) {
+	return func(owner, repo, dir, ref string) (*workflow.Action, bool) {
+		slug := owner + "/" + repo
+		key := strings.ToLower(slug) + "/" + dir + "@" + ref
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		if a, ok := r.actions[key]; ok {
+			return a, a != nil
+		}
+		if r.actions == nil {
+			r.actions = map[string]*workflow.Action{}
+		}
+		if len(r.actions) >= maxActions {
+			r.skipped++
+			return nil, false
+		}
+		r.actions[key] = nil
+		for _, name := range []string{"action.yml", "action.yaml"} {
+			p := path.Join(dir, name)
+			var data []byte
+			var err error
+			if r.Anonymous {
+				data, err = r.raw(ctx, slug, ref, p, workflow.MaxFileSize)
+			} else {
+				data, err = r.API.File(ctx, slug, p, ref)
+			}
+			if err != nil {
+				if errors.Is(err, errMissing) || ghapi.IsNotFound(err) {
+					continue
+				}
+				r.skipped++
+				return nil, false
+			}
+			a, err := workflow.ParseAction(p, data)
+			if err != nil {
+				r.skipped++
+				return nil, false
+			}
+			r.actions[key] = a
+			return a, true
+		}
+		r.skipped++
+		return nil, false
+	}
+}
+
+// Skipped counts actions whose definition could not be read.
+func (r *Remote) Skipped() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.skipped
+}
