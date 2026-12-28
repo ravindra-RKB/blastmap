@@ -1,0 +1,20 @@
+# build output
+/bin/
+/dist/
+/.tools/
+/internal/webui/dist/*
+!/internal/webui/dist/.gitkeep
+node_modules/
+web/dist/
+*.test
+*.out
+*.exe
+coverage*.txt
+
+# local state and secrets
+.env
+.env.*
+!.env.example
+*.pem
+/tmp/
+/.cache/
