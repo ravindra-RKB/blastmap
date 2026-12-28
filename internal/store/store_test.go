@@ -76,7 +76,7 @@ func write(t *testing.T, s *store.Store, o db.Org, r *db.Repo, g *graph.Graph) {
 
 func keys(r *store.Reached) string {
 	var out []string
-	for st := range r.States {
+	for st := range r.Reached {
 		out = append(out, st.Node)
 	}
 	sort.Strings(out)
@@ -261,14 +261,14 @@ func TestViewersSeeOnlyTheirRepos(t *testing.T) {
 				if _, err := s.Reach(ctx, tt.v, k, 0); !errors.Is(err, graph.ErrNoNode) {
 					t.Errorf("reach from hidden %s: %v", k, err)
 				}
-				if _, err := s.WhoCanReach(ctx, tt.v, k, 0); !errors.Is(err, graph.ErrNoNode) {
+				if _, _, err := s.WhoCanReach(ctx, tt.v, k, 0); !errors.Is(err, graph.ErrNoNode) {
 					t.Errorf("who can reach hidden %s: %v", k, err)
 				}
 			}
 			// Nothing hidden may show up as a result either.
 			res, err := s.Reach(ctx, tt.v, "action:x/y@v1", 0)
 			if err == nil {
-				for st := range res.States {
+				for st := range res.Reached {
 					if g.Node(st.Node) == nil {
 						t.Errorf("reach leaks %s", st.Node)
 					}
@@ -339,13 +339,12 @@ func compareEngines(ctx context.Context, t *testing.T, s *store.Store, i int) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			delete(want.Reached, want.Start)
 			got, err := s.Reach(ctx, v, n.Key, d)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !reflect.DeepEqual(got.States, want.Reached) {
-				t.Fatalf("graph %d, reach(%s, %d):\nSQL    %v\nmemory %v", i, n.Key, d, got.States, want.Reached)
+			if !reflect.DeepEqual(got.Reached, want.Reached) || got.Truncated != want.Truncated {
+				t.Fatalf("graph %d, reach(%s, %d):\nSQL    %v\nmemory %v", i, n.Key, d, got.Reached, want.Reached)
 			}
 		}
 		if i%5 != 0 {
@@ -355,7 +354,7 @@ func compareEngines(ctx context.Context, t *testing.T, s *store.Store, i int) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		list, err := s.WhoCanReach(ctx, v, n.Key, 0)
+		list, _, err := s.WhoCanReach(ctx, v, n.Key, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -427,8 +426,8 @@ func TestDenseGraphStaysFast(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.States) != layers*width-1 {
-		t.Errorf("reached %d of %d", len(res.States), layers*width-1)
+	if len(res.Reached) != layers*width {
+		t.Errorf("reached %d of %d", len(res.Reached), layers*width)
 	}
 	t.Logf("9000 edges, depth %d: %v", graph.MaxDepth, time.Since(start))
 }

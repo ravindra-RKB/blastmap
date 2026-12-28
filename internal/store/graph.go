@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -225,7 +226,7 @@ func (s *Store) DropRepo(ctx context.Context, repo db.Repo) error {
 // Search limits.
 const (
 	QueryTimeout = 3 * time.Second
-	maxRows      = 200_000
+	maxRows      = 200_000 // (node, level) states
 	maxEdges     = 100_000
 )
 
@@ -266,29 +267,18 @@ var transitions = func() json.RawMessage {
 	return b
 }()
 
-func depth(d int) int32 {
-	switch {
-	case d <= 0:
-		return graph.DefaultDepth
-	case d > graph.MaxDepth:
-		return graph.MaxDepth
-	}
-	return int32(d) //nolint:gosec // bounded above
-}
-
-// Reached is the answer to a path question.
+// Reached is the answer to "what can X reach?".
 type Reached struct {
-	// States maps each reached state to its distance, without the start.
-	States map[graph.State]int
-	// Graph holds the visible edges between reached nodes, to draw paths from.
-	Graph     *graph.Graph
-	Truncated string
+	*graph.Result
+	// Graph holds the visible part of the graph between reached nodes.
+	Graph *graph.Graph
 }
 
-// Reach answers "what can start reach?". The database finds the reachable
-// states. The edges between them come back for drawing paths.
+// Reach answers "what can start reach?". A recursive query finds every
+// reachable node. Distances, paths and the depth limit are worked out on that
+// small part of the graph.
 func (s *Store) Reach(ctx context.Context, v Viewer, start string, maxDepth int) (*Reached, error) {
-	out := &Reached{States: map[graph.State]int{}}
+	out := &Reached{}
 	err := s.limited(ctx, func(q *db.Queries) error {
 		kind, err := q.NodeKind(ctx, db.NodeKindParams{OrgID: v.OrgID, Key: start})
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -296,32 +286,22 @@ func (s *Store) Reach(ctx context.Context, v Viewer, start string, maxDepth int)
 		} else if err != nil {
 			return err
 		}
-		rows, err := q.Reach(ctx, db.ReachParams{
+		keys, err := q.Reach(ctx, db.ReachParams{
 			Transitions: transitions, OrgID: v.OrgID, ReadIds: v.Read, WriteIds: v.Write, IsMember: v.Member, IsOwner: v.Owner,
-			StartLevel: string(graph.StartLevel(graph.Kind(kind))), StartKey: start, MaxDepth: depth(maxDepth), MaxRows: maxRows,
+			StartLevel: string(graph.StartLevel(graph.Kind(kind))), StartKey: start, MaxRows: maxRows,
 		})
 		if err != nil {
 			return err
 		}
-		if len(rows) == 0 {
+		if len(keys) == 0 {
 			return graph.ErrNoNode // not visible
 		}
-		keys := []string{}
-		for _, r := range rows {
-			if r.Depth == 0 {
-				keys = append(keys, r.Key)
-				continue
-			}
-			out.States[graph.State{Node: r.Key, Level: graph.Level(r.Level)}] = int(r.Depth)
-			keys = append(keys, r.Key)
-			if r.Depth == depth(maxDepth) {
-				out.Truncated = "depth"
-			}
+		if out.Graph, err = s.load(ctx, q, v, keys); err != nil {
+			return err
 		}
-		if len(rows) >= maxRows {
+		if out.Result, err = out.Graph.Reach(ctx, start, graph.Limits{MaxDepth: maxDepth}); err == nil && len(keys) >= maxRows {
 			out.Truncated = "size"
 		}
-		out.Graph, err = s.load(ctx, q, v, keys)
 		return err
 	})
 	if err != nil {
@@ -338,44 +318,46 @@ type Reacher struct {
 	Distance int        `json:"distance"`
 }
 
-// WhoCanReach answers "whose compromise leads to target?".
-func (s *Store) WhoCanReach(ctx context.Context, v Viewer, target string, maxDepth int) ([]Reacher, error) {
-	out := []Reacher{}
+// WhoCanReach answers "whose compromise leads to target?". The string says
+// which limit cut the answer short, if any.
+func (s *Store) WhoCanReach(ctx context.Context, v Viewer, target string, maxDepth int) ([]Reacher, string, error) {
+	out, truncated := []Reacher{}, ""
 	err := s.limited(ctx, func(q *db.Queries) error {
-		if _, err := q.NodeKind(ctx, db.NodeKindParams{OrgID: v.OrgID, Key: target}); errors.Is(err, pgx.ErrNoRows) {
-			return graph.ErrNoNode
-		} else if err != nil {
-			return err
-		}
-		rows, err := q.WhoCanReach(ctx, db.WhoCanReachParams{
+		keys, err := q.WhoCanReach(ctx, db.WhoCanReachParams{
 			Transitions: transitions, OrgID: v.OrgID, ReadIds: v.Read, WriteIds: v.Write, IsMember: v.Member, IsOwner: v.Owner,
 			Levels:    []string{string(graph.Control), string(graph.Write), string(graph.Read), string(graph.Poisoned), string(graph.Affected)},
-			TargetKey: target, MaxDepth: depth(maxDepth), MaxRows: maxRows,
+			TargetKey: target, MaxRows: maxRows,
 		})
 		if err != nil {
 			return err
 		}
-		if len(rows) == 0 {
-			// Nobody, or not visible. Both cases must look the same as for a
-			// node that does not exist, unless the viewer can see the node.
-			if ok, err := s.visible(ctx, q, v, target); err != nil || !ok {
-				return errors.Join(err, graph.ErrNoNode)
+		if len(keys) == 0 {
+			return graph.ErrNoNode // missing or not visible; both look the same
+		}
+		g, err := s.load(ctx, q, v, keys)
+		if err != nil {
+			return err
+		}
+		dist, cut, err := g.WhoCanReach(ctx, target, graph.Limits{MaxDepth: maxDepth})
+		if err != nil {
+			return err
+		}
+		if truncated = cut; len(keys) >= maxRows {
+			truncated = "size"
+		}
+		for k, d := range dist {
+			n := g.Node(k)
+			out = append(out, Reacher{k, n.Kind, n.Name, d})
+		}
+		sort.Slice(out, func(i, j int) bool {
+			if out[i].Distance != out[j].Distance {
+				return out[i].Distance < out[j].Distance
 			}
-		}
-		for _, r := range rows {
-			out = append(out, Reacher{r.Key, graph.Kind(r.Kind), r.Name, int(r.Depth)})
-		}
+			return out[i].Key < out[j].Key
+		})
 		return nil
 	})
-	return out, err
-}
-
-func (s *Store) visible(ctx context.Context, q *db.Queries, v Viewer, key string) (bool, error) {
-	g, err := s.load(ctx, q, v, nil)
-	if err != nil {
-		return false, err
-	}
-	return g.Node(key) != nil, nil
+	return out, truncated, err
 }
 
 // Load returns the part of an org's graph that the viewer may see.

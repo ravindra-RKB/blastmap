@@ -17,8 +17,8 @@ WITH RECURSIVE t AS (
     FROM jsonb_array_elements($1::jsonb) AS r
 ), e AS NOT MATERIALIZED (
     SELECT id, org_id, scope, repo_id, audience, key, kind, src_id, dst_id, grants, confidence, reason, evidence, props, first_seen, last_seen, deleted_at FROM visible_edges($2, $3::bigint[], $4::bigint[], $5, $6)
-), walk (node_id, kind, level, depth) AS (
-    SELECT n.id, n.kind, $7::text, 0
+), walk (node_id, kind, level) AS (
+    SELECT n.id, n.kind, $7::text
     FROM nodes n
     WHERE n.org_id = $2 AND n.key = $8 AND n.deleted_at IS NULL
       -- A node is as visible as its edges. Only a repo can stand alone.
@@ -26,7 +26,7 @@ WITH RECURSIVE t AS (
            OR EXISTS (SELECT 1 FROM e WHERE e.src_id = n.id)
            OR EXISTS (SELECT 1 FROM e WHERE e.dst_id = n.id))
     UNION
-    SELECT nx.id, nx.kind, h.grants, w.depth + 1
+    SELECT nx.id, nx.kind, h.grants
     FROM walk w
     CROSS JOIN LATERAL (
         SELECT e.dst_id AS next_id, e.kind AS edge, 1 AS dir, e.grants FROM e WHERE e.src_id = w.node_id
@@ -35,13 +35,11 @@ WITH RECURSIVE t AS (
     ) h
     JOIN nodes nx ON nx.id = h.next_id
     JOIN t ON t.at_kind = w.kind AND t.at_level = w.level AND t.edge = h.edge AND t.dir = h.dir AND t.to_kind = nx.kind
-    WHERE w.depth < $9::int AND h.grants <> 'none'
+    WHERE h.grants <> 'none'
 )
-SELECT n.key, w.level, min(w.depth)::int AS depth
-FROM (SELECT node_id, kind, level, depth FROM walk LIMIT $10::int) w
+SELECT DISTINCT n.key
+FROM (SELECT node_id, kind, level FROM walk LIMIT $9::int) w
 JOIN nodes n ON n.id = w.node_id
-GROUP BY n.key, w.level
-ORDER BY depth, n.key, w.level
 `
 
 type ReachParams struct {
@@ -53,23 +51,18 @@ type ReachParams struct {
 	IsOwner     bool
 	StartLevel  string
 	StartKey    string
-	MaxDepth    int32
 	MaxRows     int32
-}
-
-type ReachRow struct {
-	Key   string
-	Level string
-	Depth int32
 }
 
 // The attack table (graph.Transitions) arrives as a JSON parameter, so Go and
 // SQL cannot disagree about it.
 //
-// walk holds distinct (node, level, depth) rows. UNION drops repeated rows and
-// the depth limit ends cycles, so there are at most nodes x levels x depth
-// rows. A CYCLE clause would keep one row per path, which is exponential.
-func (q *Queries) Reach(ctx context.Context, arg ReachParams) ([]ReachRow, error) {
+// walk holds distinct (node, level) rows. UNION drops rows it has seen before,
+// so a cycle ends by itself and every state is expanded once. A CYCLE clause
+// would keep one row per path, which is exponential, and a depth column would
+// repeat every state once per depth. The caller computes distances and applies
+// the depth limit on the part of the graph that this returns.
+func (q *Queries) Reach(ctx context.Context, arg ReachParams) ([]string, error) {
 	rows, err := q.db.Query(ctx, reach,
 		arg.Transitions,
 		arg.OrgID,
@@ -79,20 +72,19 @@ func (q *Queries) Reach(ctx context.Context, arg ReachParams) ([]ReachRow, error
 		arg.IsOwner,
 		arg.StartLevel,
 		arg.StartKey,
-		arg.MaxDepth,
 		arg.MaxRows,
 	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ReachRow{}
+	items := []string{}
 	for rows.Next() {
-		var i ReachRow
-		if err := rows.Scan(&i.Key, &i.Level, &i.Depth); err != nil {
+		var key string
+		if err := rows.Scan(&key); err != nil {
 			return nil, err
 		}
-		items = append(items, i)
+		items = append(items, key)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -106,8 +98,8 @@ WITH RECURSIVE t AS (
     FROM jsonb_array_elements($1::jsonb) AS r
 ), e AS NOT MATERIALIZED (
     SELECT id, org_id, scope, repo_id, audience, key, kind, src_id, dst_id, grants, confidence, reason, evidence, props, first_seen, last_seen, deleted_at FROM visible_edges($2, $3::bigint[], $4::bigint[], $5, $6)
-), walk (node_id, kind, level, depth) AS (
-    SELECT n.id, n.kind, l.level, 0
+), walk (node_id, kind, level) AS (
+    SELECT n.id, n.kind, l.level
     FROM nodes n CROSS JOIN unnest($7::text[]) AS l (level)
     WHERE n.org_id = $2 AND n.key = $8 AND n.deleted_at IS NULL
       -- A node is as visible as its edges. Only a repo can stand alone.
@@ -115,7 +107,7 @@ WITH RECURSIVE t AS (
            OR EXISTS (SELECT 1 FROM e WHERE e.src_id = n.id)
            OR EXISTS (SELECT 1 FROM e WHERE e.dst_id = n.id))
     UNION
-    SELECT pv.id, pv.kind, t.at_level, w.depth + 1
+    SELECT pv.id, pv.kind, t.at_level
     FROM walk w
     CROSS JOIN LATERAL (
         SELECT e.src_id AS prev_id, e.kind AS edge, 1 AS dir FROM e WHERE e.dst_id = w.node_id AND e.grants = w.level
@@ -124,15 +116,10 @@ WITH RECURSIVE t AS (
     ) h
     JOIN nodes pv ON pv.id = h.prev_id
     JOIN t ON t.at_kind = pv.kind AND t.edge = h.edge AND t.dir = h.dir AND t.to_kind = w.kind
-    WHERE w.depth < $9::int
 )
-SELECT n.key, n.kind, n.name, w.level, min(w.depth)::int AS depth
-FROM (SELECT node_id, kind, level, depth FROM walk LIMIT $10::int) w
+SELECT DISTINCT n.key
+FROM (SELECT node_id, kind, level FROM walk LIMIT $9::int) w
 JOIN nodes n ON n.id = w.node_id
-WHERE w.level = CASE WHEN n.kind = 'secret' THEN 'read' ELSE 'control' END
-  AND n.key <> $8
-GROUP BY n.key, n.kind, n.name, w.level
-ORDER BY depth, n.key
 `
 
 type WhoCanReachParams struct {
@@ -144,19 +131,10 @@ type WhoCanReachParams struct {
 	IsOwner     bool
 	Levels      []string
 	TargetKey   string
-	MaxDepth    int32
 	MaxRows     int32
 }
 
-type WhoCanReachRow struct {
-	Key   string
-	Kind  string
-	Name  string
-	Level any
-	Depth int32
-}
-
-func (q *Queries) WhoCanReach(ctx context.Context, arg WhoCanReachParams) ([]WhoCanReachRow, error) {
+func (q *Queries) WhoCanReach(ctx context.Context, arg WhoCanReachParams) ([]string, error) {
 	rows, err := q.db.Query(ctx, whoCanReach,
 		arg.Transitions,
 		arg.OrgID,
@@ -166,26 +144,19 @@ func (q *Queries) WhoCanReach(ctx context.Context, arg WhoCanReachParams) ([]Who
 		arg.IsOwner,
 		arg.Levels,
 		arg.TargetKey,
-		arg.MaxDepth,
 		arg.MaxRows,
 	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []WhoCanReachRow{}
+	items := []string{}
 	for rows.Next() {
-		var i WhoCanReachRow
-		if err := rows.Scan(
-			&i.Key,
-			&i.Kind,
-			&i.Name,
-			&i.Level,
-			&i.Depth,
-		); err != nil {
+		var key string
+		if err := rows.Scan(&key); err != nil {
 			return nil, err
 		}
-		items = append(items, i)
+		items = append(items, key)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
