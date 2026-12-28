@@ -73,11 +73,22 @@ export function GraphView({ picture, root, picked, path, onPick }: Props) {
         { selector: 'edge.path', style: { width: 3.5, 'line-color': '#e4572e', 'target-arrow-color': '#e4572e', 'z-index': 9 } },
         { selector: '.dim', style: { opacity: 0.22 } },
       ],
-      layout: { name: 'dagre', rankDir: 'LR', nodeSep: 28, rankSep: 90, animate: false } as cytoscape.LayoutOptions,
       minZoom: 0.1,
       maxZoom: 3,
       wheelSensitivity: 0.3,
     })
+    // Long chains are easier to read from top to bottom. Take what fits larger.
+    const arrange = (rankDir: 'LR' | 'TB') => {
+      const options = { name: 'dagre', rankDir, nodeSep: rankDir === 'LR' ? 30 : 60, rankSep: rankDir === 'LR' ? 80 : 34, animate: false, padding: 24 }
+      cy.layout(options as cytoscape.LayoutOptions).run()
+      return cy.zoom()
+    }
+    const wide = arrange('LR')
+    if (wide < 1 && arrange('TB') < wide) arrange('LR')
+    if (cy.zoom() > 1.5) {
+      cy.zoom(1.5)
+      cy.center()
+    }
     cy.on('tap', 'node', (e) => pick.current((e.target as cytoscape.NodeSingular).id()))
     cy.on('tap', (e) => {
       if (e.target === cy) pick.current(null)
