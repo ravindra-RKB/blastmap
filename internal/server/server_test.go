@@ -490,6 +490,26 @@ func TestLostAccess(t *testing.T) {
 	}
 }
 
+// After the encryption key was replaced, people have to sign in again. They
+// must not be stuck on an error page.
+func TestNewEncryptionKey(t *testing.T) {
+	e := setup(t)
+	olivia := e.login("olivia")
+	if _, err := e.st.Pool.Exec(context.Background(), "UPDATE sessions SET access_token = set_byte(access_token, 20, 255 - get_byte(access_token, 20))"); err != nil {
+		t.Fatal(err)
+	}
+	if code, body := olivia.do("GET", "/api/me", ""); code != 401 {
+		t.Fatal(code, body)
+	}
+	var left int
+	if err := e.st.Pool.QueryRow(context.Background(), "SELECT count(*) FROM sessions").Scan(&left); err != nil || left != 0 {
+		t.Errorf("%d sessions left, %v", left, err)
+	}
+	if code, body := e.login("olivia").do("GET", "/api/me", ""); code != 200 {
+		t.Error(code, body)
+	}
+}
+
 func TestTokenRefresh(t *testing.T) {
 	e := setup(t)
 	olivia := e.login("olivia")

@@ -233,16 +233,27 @@ func (a *Auth) Logout(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// open decrypts a stored token. When the key was replaced, or the row was
+// changed, the session is useless and ends, so that the person can sign in again.
+func (a *Auth) open(ctx context.Context, s *Session, data []byte, column string) (ghapi.Secret, error) {
+	t, err := a.seal.Open(data, place(s.row.IDHash, column))
+	if err != nil {
+		a.log.Warn("a session could not be decrypted and was ended", "login", s.Login)
+		return "", errors.Join(ErrNoSession, a.store.DeleteSession(ctx, s.row.IDHash))
+	}
+	return t, nil
+}
+
 // token returns a valid user token and renews it when it is about to expire.
 func (a *Auth) token(ctx context.Context, s *Session) (ghapi.Secret, error) {
 	h := s.row.IDHash
 	if s.row.TokenExpiresAt == nil || time.Until(*s.row.TokenExpiresAt) > 2*time.Minute {
-		return a.seal.Open(s.row.AccessToken, place(h, "access"))
+		return a.open(ctx, s, s.row.AccessToken, "access")
 	}
 	if s.row.RefreshToken == nil {
 		return "", ErrNoSession
 	}
-	old, err := a.seal.Open(s.row.RefreshToken, place(h, "refresh"))
+	old, err := a.open(ctx, s, s.row.RefreshToken, "refresh")
 	if err != nil {
 		return "", err
 	}
