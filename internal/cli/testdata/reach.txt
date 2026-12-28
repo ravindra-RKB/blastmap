@@ -1,0 +1,23 @@
+some/action@v3 (action) can reach 7 nodes
+
+ 1  job release.yml / publish
+      runs in release.yml / publish  local/vulnerable-release .github/workflows/release.yml:12
+
+ 2  repo local/vulnerable-release
+      job token has contents: write on local/vulnerable-release  local/vulnerable-release .github/workflows/release.yml:6
+
+ 2  secret NPM_TOKEN
+      receives NPM_TOKEN  local/vulnerable-release .github/workflows/release.yml:16
+
+ 3  package @acme/sdk  inferred
+      publishes (npm publish) @acme/sdk  local/vulnerable-release .github/workflows/release.yml:14
+        because the step that runs "npm publish" uses NPM_TOKEN; GitHub does not show what the token can do
+
+ 4  repo local/consumer  inferred
+      is a dependency of local/consumer  local/consumer package.json:5
+
+ 5  job ci.yml / test  inferred
+      has its dependencies installed (npm install) by ci.yml / test  local/consumer .github/workflows/ci.yml:11
+
+ 6  secret AWS_DEPLOY_KEY  inferred
+      receives AWS_DEPLOY_KEY  local/consumer .github/workflows/ci.yml:15

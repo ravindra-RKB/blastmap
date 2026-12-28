@@ -1,0 +1,24 @@
+AWS_DEPLOY_KEY (secret) can be reached from 11 nodes
+
+action
+  actions/checkout@v7  2 steps
+  some/action@v3  6 steps
+
+package
+  @acme/sdk  3 steps
+  left-pad  7 steps
+
+secret
+  NPM_TOKEN  4 steps
+
+repo
+  local/consumer  3 steps
+  local/vulnerable-release  7 steps
+
+workflow
+  ci.yml  2 steps
+  release.yml  6 steps
+
+job
+  ci.yml / test  1 step
+  release.yml / publish  5 steps

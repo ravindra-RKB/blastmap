@@ -18,3 +18,4 @@ coverage*.txt
 *.pem
 /tmp/
 /.cache/
+/.demo/

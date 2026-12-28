@@ -277,11 +277,7 @@ func build(ctx context.Context, g *graph.Graph, r rules.Raw, def rules.Rule) (Fi
 		confidenceWhy(mainPath),
 	}
 	f.Severity = severityOf(f.Score.Total)
-	for _, h := range mainPath {
-		f.Path = append(f.Path, Hop{
-			To: ref(g.Node(h.To.Node)), How: describe(g, h), Confidence: h.Edge.Confidence, Reason: h.Edge.Reason, Evidence: h.Edge.Evidence,
-		})
-	}
+	f.Path = Hops(g, mainPath)
 	return f, nil
 }
 
@@ -436,6 +432,15 @@ func scopeSensitivity(scope string) int {
 		return 3
 	}
 	return 2
+}
+
+// Hops turns a path into its printed form.
+func Hops(g *graph.Graph, p graph.Path) []Hop {
+	out := []Hop{}
+	for _, h := range p {
+		out = append(out, Hop{To: ref(g.Node(h.To.Node)), How: describe(g, h), Confidence: h.Edge.Confidence, Reason: h.Edge.Reason, Evidence: h.Edge.Evidence})
+	}
+	return out
 }
 
 func describe(g *graph.Graph, h graph.Hop) string {

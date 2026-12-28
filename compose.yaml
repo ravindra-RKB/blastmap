@@ -1,0 +1,27 @@
+# Local setup. "docker compose up -d db" is enough for development.
+# "docker compose --profile demo up --build" runs the whole demo with made-up data.
+services:
+  db:
+    image: postgres:18.7-alpine
+    environment:
+      POSTGRES_PASSWORD: blastmap # local use only; the port is bound to this computer
+      POSTGRES_DB: blastmap
+    ports: ["127.0.0.1:54329:5432"]
+    volumes: ["db:/var/lib/postgresql"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d blastmap"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  testdb:
+    profiles: [test]
+    image: postgres:18.7-alpine
+    command: ["-c", "fsync=off", "-c", "max_connections=300"]
+    environment:
+      POSTGRES_PASSWORD: test
+    ports: ["127.0.0.1:55432:5432"]
+    tmpfs: ["/var/lib/postgresql"]
+
+volumes:
+  db:

@@ -5,8 +5,10 @@ package store
 import (
 	"context"
 	"embed"
+	"errors"
 	"fmt"
 	"io/fs"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -80,4 +82,13 @@ func (s *Store) Migrate(ctx context.Context) (int, error) {
 // Tx runs f in a transaction.
 func (s *Store) Tx(ctx context.Context, f func(q *db.Queries) error) error {
 	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error { return f(s.WithTx(tx)) })
+}
+
+// Purge removes finished jobs and old webhook ids. Facts are never purged.
+func (s *Store) Purge(ctx context.Context) error {
+	old := time.Now().Add(-7 * 24 * time.Hour)
+	_, err1 := s.PurgeJobs(ctx, &old)
+	// GitHub lets people redeliver for 3 days, so 30 days is a wide margin.
+	_, err2 := s.PurgeDeliveries(ctx, time.Now().Add(-30*24*time.Hour))
+	return errors.Join(err1, err2)
 }

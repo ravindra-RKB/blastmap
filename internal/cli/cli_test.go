@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	osexec "os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -158,5 +159,55 @@ func TestScanGitHub(t *testing.T) {
 	code, _, errs = exec("scan", "acme/none")
 	if code != 2 || !strings.Contains(errs, "not found") {
 		t.Errorf("missing repository: code %d, %s", code, errs)
+	}
+}
+
+func TestReachAndWho(t *testing.T) {
+	both := []string{repos + "vulnerable-release", repos + "consumer"}
+	code, out, errs := exec(append([]string{"reach", "some/action@v3"}, both...)...)
+	if code != 0 {
+		t.Fatal(errs)
+	}
+	golden(t, "reach.txt", out)
+	code, out, errs = exec(append([]string{"who-can-reach", "AWS_DEPLOY_KEY"}, both...)...)
+	if code != 0 {
+		t.Fatal(errs)
+	}
+	golden(t, "who.txt", out)
+	code, out, _ = exec(append([]string{"reach", "NPM_TOKEN", "--json", "--depth", "1"}, both...)...)
+	var v struct {
+		Reached   []struct{ Name string }
+		Truncated string
+	}
+	if err := json.Unmarshal([]byte(out), &v); err != nil || code != 0 || len(v.Reached) != 1 || v.Reached[0].Name != "@acme/sdk" || v.Truncated != "depth" {
+		t.Errorf("code %d, %v, %+v", code, err, v)
+	}
+	for _, tt := range []struct {
+		want string
+		args []string
+	}{
+		{"no node matches", []string{"reach", "nothing/here@v1", both[0]}},
+		{"use one of these keys", []string{"reach", "release", both[0]}},
+		{"--depth must be", []string{"reach", "x", "--depth", "99"}},
+		{"BLASTMAP_DATABASE_URL is not set", []string{"reach", "x", "--org", "acme"}},
+		{"BLASTMAP_APP_CLIENT_ID is not set", []string{"worker"}},
+	} {
+		t.Setenv("BLASTMAP_DATABASE_URL", "")
+		if code, _, errs := exec(tt.args...); code != 2 || !strings.Contains(errs, tt.want) {
+			t.Errorf("%v: code %d, stderr %q, want %q", tt.args, code, errs, tt.want)
+		}
+	}
+}
+
+// The fake GitHub must never be part of the product.
+func TestBinaryDoesNotLinkTestCode(t *testing.T) {
+	out, err := osexec.Command("go", "list", "-deps", "blastmap/cmd/blastmap").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{"blastmap/internal/fakegithub", "blastmap/internal/testdb", "testing"} {
+		if strings.Contains("\n"+strings.ReplaceAll(string(out), "\r", ""), "\n"+bad+"\n") {
+			t.Errorf("the binary links %s", bad)
+		}
 	}
 }

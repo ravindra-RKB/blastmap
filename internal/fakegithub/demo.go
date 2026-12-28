@@ -1,6 +1,8 @@
 package fakegithub
 
 import (
+	"fmt"
+	"net/http"
 	"strings"
 	"time"
 )
@@ -183,4 +185,61 @@ func (d *Demo) demoPulls(clock *time.Time) {
 	ready := open(d.Docs, "typo", "Fix a typo", "intern-kit", map[string]string{"index.md": "Test data\n"})
 	check(ready, "completed", "success")
 	review(ready, "olivia", "APPROVED")
+}
+
+// ReadPermissions are the permissions of the main app, as documented in
+// docs/GITHUB_APP.md. The fake refuses everything else.
+func ReadPermissions() map[string]string {
+	return map[string]string{
+		"metadata": "read", "contents": "read", "members": "read", "actions": "read", "environments": "read", "secrets": "read",
+		"pull_requests": "read", "checks": "read", "statuses": "read",
+	}
+}
+
+// FixerPermissions are the permissions of the optional second app.
+func FixerPermissions() map[string]string {
+	return map[string]string{"metadata": "read", "contents": "write", "pull_requests": "write", "workflows": "write"}
+}
+
+// DemoControls adds a page with buttons that change the demo org and send the
+// matching webhook.
+func (d *Demo) DemoControls(mux *http.ServeMux) {
+	actions := []struct {
+		name, label string
+		run         func()
+	}{
+		{"pin", "Push a commit to acme/sdk that pins the unsafe action", func() {
+			old := d.Read(d.SDK, "main", ".github/workflows/release.yml")
+			d.Commit(d.SDK, "main", "Pin publish-helper", "dev-amir", map[string]string{".github/workflows/release.yml": strings.Replace(old,
+				"cool-actions/publish-helper@v3\n", "cool-actions/publish-helper@"+d.Ref(d.Upstream, "refs/tags/v3.1.0")+" # v3.1.0\n", 1)})
+			d.EmitPush(d.SDK, "main")
+		}},
+		{"unpin", "Push a commit to acme/sdk that uses the unsafe tag again", func() {
+			old := d.Read(d.SDK, "main", ".github/workflows/release.yml")
+			d.Commit(d.SDK, "main", "Use publish-helper v3", "dev-amir", map[string]string{".github/workflows/release.yml": strings.Replace(old,
+				"cool-actions/publish-helper@"+d.Ref(d.Upstream, "refs/tags/v3.1.0")+" # v3.1.0\n", "cool-actions/publish-helper@v3\n", 1)})
+			d.EmitPush(d.SDK, "main")
+		}},
+		{"rename", "Rename acme/web to acme/website", func() {
+			d.Update(func() { d.Web.Name = "website" })
+			d.Emit("repository", "renamed", &d.Org.Account, d.Web, nil)
+		}},
+		{"leave", "Remove dev-bea from the platform team", func() {
+			d.Update(func() { d.Org.Teams[1].Members = nil })
+			d.Emit("membership", "removed", &d.Org.Account, nil, nil)
+		}},
+	}
+	mux.HandleFunc("GET /_demo", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		fmt.Fprint(w, `<!doctype html><html lang="en"><meta charset="utf-8"><title>Demo events</title><body style="font:16px system-ui;max-width:40rem;margin:3rem auto"><h1>Demo events</h1><p>Each button changes the fake org and sends the webhook that GitHub would send.</p>`)
+		for _, a := range actions {
+			fmt.Fprintf(w, `<form method="post" action="/_demo/%s"><button style="margin:.4rem 0;padding:.5rem">%s</button></form>`, a.name, a.label)
+		}
+	})
+	for _, a := range actions {
+		mux.HandleFunc("POST /_demo/"+a.name, func(w http.ResponseWriter, r *http.Request) {
+			a.run()
+			http.Redirect(w, r, "/_demo", http.StatusSeeOther)
+		})
+	}
 }

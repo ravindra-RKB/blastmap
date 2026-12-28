@@ -55,3 +55,6 @@ UPDATE repos SET deleted_at = @seen WHERE org_id = @org_id AND id = @id AND dele
 
 -- name: RepoSynced :exec
 UPDATE repos SET commit_sha = @commit_sha, stats = @stats, gaps = @gaps, synced_at = now() WHERE org_id = @org_id AND id = @id;
+
+-- name: OrgByLogin :one
+SELECT * FROM orgs WHERE lower(login) = lower(@login) ORDER BY installation_id IS NULL, id DESC LIMIT 1;

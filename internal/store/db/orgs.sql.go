@@ -175,6 +175,28 @@ func (q *Queries) OrgByInstallation(ctx context.Context, installationID int64) (
 	return i, err
 }
 
+const orgByLogin = `-- name: OrgByLogin :one
+SELECT id, github_id, login, is_user, installation_id, suspended, version, gaps, synced_at, created_at FROM orgs WHERE lower(login) = lower($1) ORDER BY installation_id IS NULL, id DESC LIMIT 1
+`
+
+func (q *Queries) OrgByLogin(ctx context.Context, login string) (Org, error) {
+	row := q.db.QueryRow(ctx, orgByLogin, login)
+	var i Org
+	err := row.Scan(
+		&i.ID,
+		&i.GithubID,
+		&i.Login,
+		&i.IsUser,
+		&i.InstallationID,
+		&i.Suspended,
+		&i.Version,
+		&i.Gaps,
+		&i.SyncedAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const orgSynced = `-- name: OrgSynced :exec
 UPDATE orgs SET synced_at = now(), gaps = $1 WHERE id = $2
 `

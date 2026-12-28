@@ -29,10 +29,7 @@ import (
 
 // The permissions that docs/GITHUB_APP.md asks for. The fake enforces them, so
 // these tests also prove that the list is long enough.
-var readOnly = map[string]string{
-	"metadata": "read", "contents": "read", "members": "read", "actions": "read", "environments": "read", "secrets": "read",
-	"pull_requests": "read", "checks": "read", "statuses": "read",
-}
+var readOnly = fakegithub.ReadPermissions()
 
 var appKey = sync.OnceValue(func() *rsa.PrivateKey {
 	k, err := rsa.GenerateKey(rand.Reader, 2048)
