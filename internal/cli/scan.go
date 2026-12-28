@@ -196,7 +196,7 @@ func readRules(dir string) (map[string]string, error) {
 		if strings.HasSuffix(n, "_test.rego") {
 			continue
 		}
-		b, err := os.ReadFile(n)
+		b, err := os.ReadFile(n) //nolint:gosec // the user names this folder on the command line
 		if err != nil {
 			return nil, err
 		}

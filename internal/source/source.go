@@ -92,7 +92,7 @@ func Local(dir string) (*Files, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer root.Close()
+	defer root.Close() //nolint:errcheck // only read from
 	abs, err := filepath.Abs(dir)
 	if err != nil {
 		return nil, err
@@ -152,7 +152,7 @@ func Local(dir string) (*Files, error) {
 			f.gap(p, "could not be opened")
 			return nil
 		}
-		defer file.Close()
+		defer file.Close() //nolint:errcheck // only read from
 		data, err := io.ReadAll(io.LimitReader(file, limit+1))
 		switch {
 		case err != nil:
@@ -177,7 +177,7 @@ func gitInfo(root *os.Root) (repo, commit string) {
 		if err != nil {
 			return nil
 		}
-		defer file.Close()
+		defer file.Close() //nolint:errcheck // only read from
 		b, _ := io.ReadAll(io.LimitReader(file, 4<<20))
 		return b
 	}

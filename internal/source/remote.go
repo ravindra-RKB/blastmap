@@ -168,7 +168,7 @@ func (r *Remote) raw(ctx context.Context, repo, ref, p string, limit int64) ([]b
 			continue
 		}
 		data, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
-		resp.Body.Close()
+		_ = resp.Body.Close()
 		switch {
 		case err != nil:
 			last = errors.New("connection failed")

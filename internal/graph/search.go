@@ -250,9 +250,9 @@ func (g *Graph) search(ctx context.Context, start State, lim Limits, next func(S
 		var following []State
 		for i, s := range frontier {
 			if i%256 == 0 {
-				if err := ctx.Err(); err != nil {
+				if expired(ctx) { // a partial answer is still an answer, and it is labelled
 					r.Truncated = "time"
-					return r, nil //nolint:nilerr // a partial answer is still an answer, and it is labelled
+					return r, nil
 				}
 			}
 			for _, h := range next(s) {
@@ -296,7 +296,7 @@ func (g *Graph) WhoCanReach(ctx context.Context, target string, lim Limits) (map
 	for depth := 1; len(frontier) > 0 && depth <= lim.MaxDepth; depth++ {
 		var following []State
 		for i, s := range frontier {
-			if i%256 == 0 && ctx.Err() != nil {
+			if i%256 == 0 && expired(ctx) {
 				return starts(g, dist, target), "time", nil
 			}
 			for _, p := range g.prev(s) {
@@ -317,6 +317,8 @@ func (g *Graph) WhoCanReach(ctx context.Context, target string, lim Limits) (map
 	}
 	return starts(g, dist, target), truncated, nil
 }
+
+func expired(ctx context.Context) bool { return ctx.Err() != nil }
 
 func starts(g *Graph, dist map[State]int, target string) map[string]int {
 	out := map[string]int{}

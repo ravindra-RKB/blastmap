@@ -254,11 +254,10 @@ func build(ctx context.Context, g *graph.Graph, r rules.Raw, def rules.Rule) (Fi
 			return a.t.Distance < b.t.Distance
 		})
 		best := cands[0]
-		mainPath = best.path
 		f.Score.Sensitivity, f.Score.Factor = best.t.Sensitivity, factor(best.t.Confidence)
 		f.Confidence = best.t.Confidence
 		why = best.t.Name + ": " + best.t.Detail
-		mainPath = extend(cands[0].path, func(yield func(graph.Path, float64) bool) {
+		mainPath = extend(best.path, func(yield func(graph.Path, float64) bool) {
 			for _, c := range cands[1:] {
 				if !yield(c.path, value(c)) {
 					return
