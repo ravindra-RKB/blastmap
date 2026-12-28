@@ -21,6 +21,7 @@ import (
 	"blastmap/internal/analyze"
 	"blastmap/internal/ghapi"
 	"blastmap/internal/graph"
+	"blastmap/internal/ignore"
 	"blastmap/internal/jobs"
 	"blastmap/internal/source"
 	"blastmap/internal/store"
@@ -278,13 +279,7 @@ func userNode(g *graph.Graph, a ghapi.Account) string {
 	return key
 }
 
-func member(p graph.Props) graph.Props {
-	if p == nil {
-		p = graph.Props{}
-	}
-	p[store.Audience] = store.AudienceMember
-	return p
-}
+func member() graph.Props { return graph.Props{store.Audience: store.AudienceMember} }
 
 // people adds owners, members and teams.
 func (s *Syncer) people(ctx context.Context, c *ghapi.Client, login, orgKey string, g *graph.Graph, repos map[string]ghapi.Repository, missing *gaps) error {
@@ -299,9 +294,9 @@ func (s *Syncer) people(ctx context.Context, c *ghapi.Client, login, orgKey stri
 		}
 		for _, m := range list {
 			u := userNode(g, m)
-			g.AddEdge(graph.Edge{Kind: graph.MemberOf, Src: u, Dst: orgKey, Grants: graph.None, Evidence: api("%s", path), Props: member(nil)})
+			g.AddEdge(graph.Edge{Kind: graph.MemberOf, Src: u, Dst: orgKey, Grants: graph.None, Evidence: api("%s", path), Props: member()})
 			if role == "admin" {
-				g.AddEdge(graph.Edge{Kind: graph.CanAdmin, Src: u, Dst: orgKey, Grants: graph.Control, Evidence: api("%s", path), Props: member(nil)})
+				g.AddEdge(graph.Edge{Kind: graph.CanAdmin, Src: u, Dst: orgKey, Grants: graph.Control, Evidence: api("%s", path), Props: member()})
 			}
 		}
 	}
@@ -319,7 +314,7 @@ func (s *Syncer) people(ctx context.Context, c *ghapi.Client, login, orgKey stri
 		if t.Parent != nil {
 			g.AddEdge(graph.Edge{
 				Kind: graph.MemberOf, Src: k, Dst: teamKey(*t.Parent), Grants: graph.Control, Evidence: api("orgs/%s/teams", login),
-				Reason: "a child team inherits the access of its parent", Props: member(nil),
+				Reason: "a child team inherits the access of its parent", Props: member(),
 			})
 		}
 		path := fmt.Sprintf("orgs/%s/teams/%s/members", login, t.Slug)
@@ -328,7 +323,7 @@ func (s *Syncer) people(ctx context.Context, c *ghapi.Client, login, orgKey stri
 			return err
 		}
 		for _, m := range members {
-			g.AddEdge(graph.Edge{Kind: graph.MemberOf, Src: userNode(g, m), Dst: k, Grants: graph.Control, Evidence: api("%s", path), Props: member(nil)})
+			g.AddEdge(graph.Edge{Kind: graph.MemberOf, Src: userNode(g, m), Dst: k, Grants: graph.Control, Evidence: api("%s", path), Props: member()})
 		}
 		path = fmt.Sprintf("orgs/%s/teams/%s/repos", login, t.Slug)
 		list, _, err := optional[ghapi.Repository](ctx, c, missing, "repositories of team "+t.Slug, path, "")
@@ -346,7 +341,7 @@ func (s *Syncer) people(ctx context.Context, c *ghapi.Client, login, orgKey stri
 
 // access adds can_admin or can_write. Read access is not an attack step.
 func access(g *graph.Graph, who, repo string, p ghapi.Permissions, ev []graph.Evidence) {
-	e := graph.Edge{Src: who, Dst: repo, Grants: graph.Control, Evidence: ev, Props: member(nil)}
+	e := graph.Edge{Src: who, Dst: repo, Grants: graph.Control, Evidence: ev, Props: member()}
 	switch {
 	case p.Admin:
 		e.Kind = graph.CanAdmin
@@ -400,6 +395,11 @@ func (s *Syncer) Repo(ctx context.Context, org, githubID int64) error {
 	res.Graph.AddNode(repoNode(r))
 	set.addTo(res.Graph)
 	all := append(append(append([]analyze.Gap{}, files.Gaps...), res.Gaps...), set.gaps...)
+	config := string(files.Data[ignore.File])
+	if _, err := ignore.Parse([]byte(config)); err != nil {
+		all = append(all, analyze.Gap{File: ignore.File, Message: "is not valid, so nothing is ignored: " + err.Error()})
+		config = ""
+	}
 	for i := range all {
 		all[i].Repo = r.FullName
 	}
@@ -413,7 +413,7 @@ func (s *Syncer) Repo(ctx context.Context, org, githubID int64) error {
 		return err
 	}
 	return s.Store.WriteGraph(ctx, store.Scope{OrgID: org, Repo: &row}, res.Graph, func(q *db.Queries) error {
-		return q.RepoSynced(ctx, db.RepoSyncedParams{OrgID: org, ID: row.ID, CommitSha: files.Commit, Stats: statsJSON, Gaps: gapsJSON})
+		return q.RepoSynced(ctx, db.RepoSyncedParams{OrgID: org, ID: row.ID, CommitSha: files.Commit, Stats: statsJSON, Gaps: gapsJSON, IgnoreFile: config})
 	})
 }
 

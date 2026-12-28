@@ -176,12 +176,12 @@ func TestFullSync(t *testing.T) {
 	}
 	// SQL gives the same answer.
 	v, _ := e.st.System(context.Background(), e.org().ID)
-	who, _, err := e.st.WhoCanReach(context.Background(), v, "package:npm/@acme/sdk", 0)
+	who, err := e.st.WhoCanReach(context.Background(), v, "package:npm/@acme/sdk", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var names []string
-	for _, w := range who {
+	for _, w := range who.By {
 		names = append(names, w.Name)
 	}
 	for _, want := range []string{"cool-actions/publish-helper@v3", "NPM_TOKEN", "dev-amir", "@acme/engineering", "olivia"} {
@@ -345,7 +345,7 @@ func TestWebhookChecks(t *testing.T) {
 	body := `{"action":"created","installation":{"id":1}}`
 	const id = "72d3162e-cc78-11e3-81ab-4c9367dc0958"
 	send := func(h http.Handler, sig, delivery, body string) int {
-		r := httptest.NewRequest("POST", "/", strings.NewReader(body))
+		r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
 		r.Header.Set("X-GitHub-Event", "installation")
 		r.Header.Set("X-GitHub-Delivery", delivery)
 		r.Header.Set("X-Hub-Signature-256", sig)

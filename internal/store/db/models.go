@@ -29,6 +29,17 @@ type Edge struct {
 	DeletedAt  *time.Time
 }
 
+type Ignore struct {
+	ID        int64
+	OrgID     int64
+	RepoID    int64
+	FindingID string
+	Reason    string
+	Expires   time.Time
+	CreatedBy string
+	CreatedAt time.Time
+}
+
 type Job struct {
 	ID         int64
 	Kind       string
@@ -84,6 +95,18 @@ type Repo struct {
 	Gaps          json.RawMessage
 	SyncedAt      *time.Time
 	DeletedAt     *time.Time
+	IgnoreFile    string
+}
+
+type Session struct {
+	IDHash         []byte
+	GithubID       int64
+	Login          string
+	AccessToken    []byte
+	RefreshToken   []byte
+	TokenExpiresAt *time.Time
+	CreatedAt      time.Time
+	ExpiresAt      time.Time
 }
 
 type WebhookDelivery struct {

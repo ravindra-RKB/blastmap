@@ -318,10 +318,16 @@ type Reacher struct {
 	Distance int        `json:"distance"`
 }
 
-// WhoCanReach answers "whose compromise leads to target?". The string says
-// which limit cut the answer short, if any.
-func (s *Store) WhoCanReach(ctx context.Context, v Viewer, target string, maxDepth int) ([]Reacher, string, error) {
-	out, truncated := []Reacher{}, ""
+// Who is the answer to "whose compromise leads to target?".
+type Who struct {
+	By        []Reacher
+	Truncated string       // which limit cut the answer short, if any
+	Graph     *graph.Graph // the visible part between these nodes
+}
+
+// WhoCanReach answers "whose compromise leads to target?".
+func (s *Store) WhoCanReach(ctx context.Context, v Viewer, target string, maxDepth int) (*Who, error) {
+	out := &Who{By: []Reacher{}}
 	err := s.limited(ctx, func(q *db.Queries) error {
 		keys, err := q.WhoCanReach(ctx, db.WhoCanReachParams{
 			Transitions: transitions, OrgID: v.OrgID, ReadIds: v.Read, WriteIds: v.Write, IsMember: v.Member, IsOwner: v.Owner,
@@ -342,22 +348,27 @@ func (s *Store) WhoCanReach(ctx context.Context, v Viewer, target string, maxDep
 		if err != nil {
 			return err
 		}
-		if truncated = cut; len(keys) >= maxRows {
-			truncated = "size"
+		out.Graph = g
+		if out.Truncated = cut; len(keys) >= maxRows {
+			out.Truncated = "size"
 		}
 		for k, d := range dist {
 			n := g.Node(k)
-			out = append(out, Reacher{k, n.Kind, n.Name, d})
+			out.By = append(out.By, Reacher{k, n.Kind, n.Name, d})
 		}
-		sort.Slice(out, func(i, j int) bool {
-			if out[i].Distance != out[j].Distance {
-				return out[i].Distance < out[j].Distance
+		by := out.By
+		sort.Slice(by, func(i, j int) bool {
+			if by[i].Distance != by[j].Distance {
+				return by[i].Distance < by[j].Distance
 			}
-			return out[i].Key < out[j].Key
+			return by[i].Key < by[j].Key
 		})
 		return nil
 	})
-	return out, truncated, err
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // Load returns the part of an org's graph that the viewer may see.

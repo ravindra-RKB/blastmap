@@ -204,12 +204,15 @@ func (d database) reach(ctx context.Context, node string, depth int) (*graph.Gra
 }
 
 func (d database) who(ctx context.Context, node string, depth int) (report.Who, error) {
-	list, cut, err := d.st.WhoCanReach(ctx, d.v, node, depth)
-	out := report.Who{Target: ref(d.n), By: []report.Reacher{}, Truncated: cut}
-	for _, x := range list {
+	r, err := d.st.WhoCanReach(ctx, d.v, node, depth)
+	if err != nil {
+		return report.Who{}, err
+	}
+	out := report.Who{Target: ref(d.n), By: []report.Reacher{}, Truncated: r.Truncated}
+	for _, x := range r.By {
 		out.By = append(out.By, report.Reacher{NodeRef: finding.NodeRef{Key: x.Key, Kind: x.Kind, Name: x.Name}, Distance: x.Distance})
 	}
-	return out, err
+	return out, nil
 }
 
 func ref(n *graph.Node) finding.NodeRef {

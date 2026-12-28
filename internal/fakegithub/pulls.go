@@ -1,6 +1,8 @@
 package fakegithub
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
 	"net/http"
 	"sort"
 	"strconv"
@@ -126,10 +128,11 @@ func (s *Server) Pulls(r *Repo) []PullRequest {
 }
 
 type code struct {
-	app      *app
-	user     *Account
-	redirect string
-	expires  time.Time
+	challenge string // PKCE
+	app       *app
+	user      *Account
+	redirect  string
+	expires   time.Time
 }
 
 func (s *Server) oauthRoutes() {
@@ -151,12 +154,12 @@ func (s *Server) oauthRoutes() {
 			return
 		}
 		k := randomHex(10)
-		s.codes[k] = code{a, u, back, s.now().Add(10 * time.Minute)}
+		s.codes[k] = code{query(r.URL, "code_challenge"), a, u, back, s.now().Add(10 * time.Minute)}
 		sep := "?"
 		if strings.Contains(back, "?") {
 			sep = "&"
 		}
-		http.Redirect(w, r, back+sep+"code="+k+"&state="+escape(query(r.URL, "state")), http.StatusFound)
+		http.Redirect(w, r, back+sep+"code="+k+"&state="+escape(query(r.URL, "state")), http.StatusFound) //nolint:gosec // test server; real GitHub compares it with the registered address
 	})
 	s.mux.HandleFunc("POST /login/oauth/access_token", func(w http.ResponseWriter, r *http.Request) {
 		if err := r.ParseForm(); err != nil {
@@ -177,6 +180,10 @@ func (s *Server) oauthRoutes() {
 		k, ok := s.codes[r.PostForm.Get("code")]
 		delete(s.codes, r.PostForm.Get("code"))
 		if !ok || s.now().After(k.expires) || k.app.id != r.PostForm.Get("client_id") || k.redirect != r.PostForm.Get("redirect_uri") {
+			reply(w, 200, obj{"error": "bad_verification_code"})
+			return
+		}
+		if sum := sha256.Sum256([]byte(r.PostForm.Get("code_verifier"))); k.challenge != "" && k.challenge != base64.RawURLEncoding.EncodeToString(sum[:]) {
 			reply(w, 200, obj{"error": "bad_verification_code"})
 			return
 		}

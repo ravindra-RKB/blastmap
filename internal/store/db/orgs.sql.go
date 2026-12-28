@@ -95,7 +95,7 @@ func (q *Queries) InstalledOrgs(ctx context.Context) ([]Org, error) {
 }
 
 const liveRepos = `-- name: LiveRepos :many
-SELECT id, org_id, github_id, name, default_branch, private, archived, commit_sha, stats, gaps, synced_at, deleted_at FROM repos WHERE org_id = $1 AND deleted_at IS NULL ORDER BY lower(name)
+SELECT id, org_id, github_id, name, default_branch, private, archived, commit_sha, stats, gaps, synced_at, deleted_at, ignore_file FROM repos WHERE org_id = $1 AND deleted_at IS NULL ORDER BY lower(name)
 `
 
 func (q *Queries) LiveRepos(ctx context.Context, orgID int64) ([]Repo, error) {
@@ -120,6 +120,7 @@ func (q *Queries) LiveRepos(ctx context.Context, orgID int64) ([]Repo, error) {
 			&i.Gaps,
 			&i.SyncedAt,
 			&i.DeletedAt,
+			&i.IgnoreFile,
 		); err != nil {
 			return nil, err
 		}
@@ -247,7 +248,7 @@ func (q *Queries) OrgsByInstallation(ctx context.Context, ids []int64) ([]Org, e
 }
 
 const repoByGithubID = `-- name: RepoByGithubID :one
-SELECT id, org_id, github_id, name, default_branch, private, archived, commit_sha, stats, gaps, synced_at, deleted_at FROM repos WHERE org_id = $1 AND github_id = $2
+SELECT id, org_id, github_id, name, default_branch, private, archived, commit_sha, stats, gaps, synced_at, deleted_at, ignore_file FROM repos WHERE org_id = $1 AND github_id = $2
 `
 
 type RepoByGithubIDParams struct {
@@ -271,12 +272,13 @@ func (q *Queries) RepoByGithubID(ctx context.Context, arg RepoByGithubIDParams) 
 		&i.Gaps,
 		&i.SyncedAt,
 		&i.DeletedAt,
+		&i.IgnoreFile,
 	)
 	return i, err
 }
 
 const repoByID = `-- name: RepoByID :one
-SELECT id, org_id, github_id, name, default_branch, private, archived, commit_sha, stats, gaps, synced_at, deleted_at FROM repos WHERE org_id = $1 AND id = $2
+SELECT id, org_id, github_id, name, default_branch, private, archived, commit_sha, stats, gaps, synced_at, deleted_at, ignore_file FROM repos WHERE org_id = $1 AND id = $2
 `
 
 type RepoByIDParams struct {
@@ -300,20 +302,22 @@ func (q *Queries) RepoByID(ctx context.Context, arg RepoByIDParams) (Repo, error
 		&i.Gaps,
 		&i.SyncedAt,
 		&i.DeletedAt,
+		&i.IgnoreFile,
 	)
 	return i, err
 }
 
 const repoSynced = `-- name: RepoSynced :exec
-UPDATE repos SET commit_sha = $1, stats = $2, gaps = $3, synced_at = now() WHERE org_id = $4 AND id = $5
+UPDATE repos SET commit_sha = $1, stats = $2, gaps = $3, ignore_file = $4, synced_at = now() WHERE org_id = $5 AND id = $6
 `
 
 type RepoSyncedParams struct {
-	CommitSha string
-	Stats     json.RawMessage
-	Gaps      json.RawMessage
-	OrgID     int64
-	ID        int64
+	CommitSha  string
+	Stats      json.RawMessage
+	Gaps       json.RawMessage
+	IgnoreFile string
+	OrgID      int64
+	ID         int64
 }
 
 func (q *Queries) RepoSynced(ctx context.Context, arg RepoSyncedParams) error {
@@ -321,6 +325,7 @@ func (q *Queries) RepoSynced(ctx context.Context, arg RepoSyncedParams) error {
 		arg.CommitSha,
 		arg.Stats,
 		arg.Gaps,
+		arg.IgnoreFile,
 		arg.OrgID,
 		arg.ID,
 	)
@@ -387,7 +392,7 @@ INSERT INTO repos (org_id, github_id, name, default_branch, private, archived)
 VALUES ($1, $2, $3, $4, $5, $6)
 ON CONFLICT (org_id, github_id) DO UPDATE SET
     name = excluded.name, default_branch = excluded.default_branch, private = excluded.private, archived = excluded.archived, deleted_at = NULL
-RETURNING id, org_id, github_id, name, default_branch, private, archived, commit_sha, stats, gaps, synced_at, deleted_at
+RETURNING id, org_id, github_id, name, default_branch, private, archived, commit_sha, stats, gaps, synced_at, deleted_at, ignore_file
 `
 
 type UpsertRepoParams struct {
@@ -423,12 +428,13 @@ func (q *Queries) UpsertRepo(ctx context.Context, arg UpsertRepoParams) (Repo, e
 		&i.Gaps,
 		&i.SyncedAt,
 		&i.DeletedAt,
+		&i.IgnoreFile,
 	)
 	return i, err
 }
 
 const visibleRepos = `-- name: VisibleRepos :many
-SELECT id, org_id, github_id, name, default_branch, private, archived, commit_sha, stats, gaps, synced_at, deleted_at FROM repos WHERE org_id = $1 AND deleted_at IS NULL AND id = ANY ($2::bigint[]) ORDER BY lower(name)
+SELECT id, org_id, github_id, name, default_branch, private, archived, commit_sha, stats, gaps, synced_at, deleted_at, ignore_file FROM repos WHERE org_id = $1 AND deleted_at IS NULL AND id = ANY ($2::bigint[]) ORDER BY lower(name)
 `
 
 type VisibleReposParams struct {
@@ -458,6 +464,7 @@ func (q *Queries) VisibleRepos(ctx context.Context, arg VisibleReposParams) ([]R
 			&i.Gaps,
 			&i.SyncedAt,
 			&i.DeletedAt,
+			&i.IgnoreFile,
 		); err != nil {
 			return nil, err
 		}

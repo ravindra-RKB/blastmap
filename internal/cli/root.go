@@ -13,6 +13,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"blastmap/internal/playground"
 	"blastmap/internal/report"
 )
 
@@ -47,6 +48,13 @@ var errFindings = errors.New("findings at or above the --fail-on level")
 func Main(args []string, stdout, stderr io.Writer) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	// The rule sandbox must not depend on anything else, so it comes first.
+	if len(args) == 1 && args[0] == playground.Arg {
+		if err := playground.Child(os.Stdin, stdout); err != nil {
+			return exitError
+		}
+		return exitOK
+	}
 	root := &cobra.Command{
 		Use:           "blastmap",
 		Short:         "Shows what an attacker can reach from a compromised action, dependency or account",

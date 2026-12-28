@@ -261,7 +261,7 @@ func TestViewersSeeOnlyTheirRepos(t *testing.T) {
 				if _, err := s.Reach(ctx, tt.v, k, 0); !errors.Is(err, graph.ErrNoNode) {
 					t.Errorf("reach from hidden %s: %v", k, err)
 				}
-				if _, _, err := s.WhoCanReach(ctx, tt.v, k, 0); !errors.Is(err, graph.ErrNoNode) {
+				if _, err := s.WhoCanReach(ctx, tt.v, k, 0); !errors.Is(err, graph.ErrNoNode) {
 					t.Errorf("who can reach hidden %s: %v", k, err)
 				}
 			}
@@ -354,12 +354,12 @@ func compareEngines(ctx context.Context, t *testing.T, s *store.Store, i int) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		list, _, err := s.WhoCanReach(ctx, v, n.Key, 0)
+		list, err := s.WhoCanReach(ctx, v, n.Key, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
 		got := map[string]int{}
-		for _, x := range list {
+		for _, x := range list.By {
 			got[x.Key] = x.Distance
 		}
 		if !reflect.DeepEqual(got, want) {

@@ -103,13 +103,21 @@ func (r *Rule) Matches(f *finding.Finding) bool {
 // Apply marks ignored findings. It returns warnings about entries that expired
 // or that match nothing.
 func Apply(findings []finding.Finding, list []Rule, now time.Time) []string {
+	refs := make([]*finding.Finding, len(findings))
+	for i := range findings {
+		refs[i] = &findings[i]
+	}
+	return ApplyTo(refs, list, now)
+}
+
+// ApplyTo is Apply for findings that are part of a longer list.
+func ApplyTo(findings []*finding.Finding, list []Rule, now time.Time) []string {
 	var warnings []string
 	for i := range list {
 		r := &list[i]
 		expired := !now.Before(r.until)
 		used := false
-		for j := range findings {
-			f := &findings[j]
+		for _, f := range findings {
 			if !r.Matches(f) {
 				continue
 			}
