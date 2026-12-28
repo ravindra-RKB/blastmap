@@ -1,0 +1,206 @@
+package scan
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"testing"
+	"time"
+
+	"blastmap/internal/analyze"
+	"blastmap/internal/finding"
+	"blastmap/internal/rules"
+	"blastmap/internal/source"
+)
+
+const repos = "../../testdata/repos"
+
+func run(t *testing.T, names ...string) *Report {
+	t.Helper()
+	e, err := rules.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var in []analyze.Input
+	for _, n := range names {
+		f, err := source.Local(filepath.Join(repos, n))
+		if err != nil {
+			t.Fatal(err)
+		}
+		in = append(in, analyze.Input{Repo: "acme/" + n, Files: f.Data})
+	}
+	rep, err := Run(context.Background(), in, e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rep
+}
+
+func lines(rep *Report) []string {
+	var out []string
+	for _, f := range rep.Findings {
+		ev := f.Evidence[0]
+		out = append(out, fmt.Sprintf("%s %s %s:%d %s", f.Severity, f.Rule, strings.TrimPrefix(ev.File, ".github/"), ev.Line, f.Entry.Name))
+	}
+	sort.Strings(out)
+	return out
+}
+
+// Every finding of every test repository is listed here by hand. A rule that
+// reports too much fails just like a rule that reports too little.
+func TestFindings(t *testing.T) {
+	const anyone = "anyone with a GitHub account"
+	tests := map[string][]string{
+		"vulnerable-release": {
+			"high secret-exposed-to-unpinned-action workflows/release.yml:12 some/action@v3",
+			"high unpinned-action workflows/release.yml:12 some/action@v3",
+		},
+		"consumer": nil,
+		"pwn-request": {
+			"high untrusted-checkout workflows/comment.yml:12 " + anyone,
+			"high untrusted-checkout workflows/pr.yml:12 " + anyone,
+		},
+		"safe-pr": {
+			"note untrusted-checkout workflows/target.yml:19 " + anyone,
+			"note untrusted-checkout workflows/target.yml:26 " + anyone,
+			"note untrusted-checkout workflows/target.yml:34 " + anyone,
+			"note untrusted-checkout workflows/target.yml:42 " + anyone,
+			"note untrusted-checkout workflows/target.yml:50 " + anyone,
+		},
+		"injection": {
+			"critical script-injection workflows/triage.yml:17 " + anyone,
+			"medium script-injection actions/say/action.yml:9 " + anyone,
+			"medium script-injection workflows/triage.yml:23 " + anyone,
+			"medium script-injection workflows/triage.yml:30 " + anyone,
+			"medium script-injection workflows/triage.yml:35 " + anyone,
+		},
+		"safe-injection": {
+			"note script-injection workflows/triage.yml:29 " + anyone,
+			"note script-injection workflows/triage.yml:34 " + anyone,
+		},
+		"pinning": {
+			"high secret-exposed-to-unpinned-action workflows/unlocked.yml:12 third/by-tag@v1",
+			"high secret-exposed-to-unpinned-action workflows/unlocked.yml:13 third/by-branch/sub/dir@main",
+			"high secret-exposed-to-unpinned-action workflows/unlocked.yml:14 third/short-sha@0123456",
+			"high secret-exposed-to-unpinned-action workflows/unlocked.yml:16 docker://alpine:3",
+			"high unpinned-action workflows/unlocked.yml:12 third/by-tag@v1",
+			"high unpinned-action workflows/unlocked.yml:13 third/by-branch/sub/dir@main",
+			"high unpinned-action workflows/unlocked.yml:14 third/short-sha@0123456",
+			"high unpinned-action workflows/unlocked.yml:16 docker://alpine:3",
+		},
+		"permissions": {
+			"low excessive-permissions workflows/perms.yml:31 perms.yml / hidden-script",
+			"low excessive-permissions workflows/perms.yml:6 perms.yml / unused-write",
+		},
+		"reusable": {
+			"critical script-injection workflows/callee.yml:17 " + anyone,
+			"high secret-exposed-to-unpinned-action workflows/callee.yml:18 third/party@v2",
+			"high secret-exposed-to-unpinned-action workflows/caller.yml:14 other/workflows/.github/workflows/deploy.yml@v1",
+			"high unpinned-action workflows/callee.yml:18 third/party@v2",
+			"high unpinned-action workflows/caller.yml:14 other/workflows/.github/workflows/deploy.yml@v1",
+		},
+		"hostile": {
+			"medium script-injection workflows/escape.yml:7 " + anyone,
+		},
+	}
+	dirs, err := os.ReadDir(repos)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range dirs {
+		want, ok := tests[d.Name()]
+		if !ok {
+			t.Errorf("testdata/repos/%s has no expectation", d.Name())
+			continue
+		}
+		t.Run(d.Name(), func(t *testing.T) {
+			got := lines(run(t, d.Name()))
+			if strings.Join(got, "\n") != strings.Join(want, "\n") {
+				t.Errorf("got:\n  %s\nwant:\n  %s", strings.Join(got, "\n  "), strings.Join(want, "\n  "))
+			}
+		})
+	}
+}
+
+func path(f finding.Finding) string {
+	s := f.Entry.Name
+	for _, h := range f.Path {
+		s += " > " + h.To.Name
+	}
+	return s
+}
+
+func TestPathCrossesRepositories(t *testing.T) {
+	rep := run(t, "vulnerable-release", "consumer")
+	want := "some/action@v3 > release.yml / publish > NPM_TOKEN > @acme/sdk > acme/consumer > ci.yml / test > AWS_DEPLOY_KEY"
+	if got := path(rep.Findings[0]); got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+	for _, h := range rep.Findings[0].Path {
+		if len(h.Evidence) == 0 || h.Evidence[0].File == "" || h.Evidence[0].Line == 0 {
+			t.Errorf("hop to %s has no file and line", h.To.Name)
+		}
+		if h.Confidence == "inferred" && h.Reason == "" {
+			t.Errorf("hop to %s is inferred without a reason", h.To.Name)
+		}
+	}
+}
+
+func TestIDsAreUniqueAndSurviveEdits(t *testing.T) {
+	a := run(t, "injection")
+	seen := map[string]bool{}
+	for _, f := range a.Findings {
+		if seen[f.ID] {
+			t.Errorf("id %s is used twice", f.ID)
+		}
+		seen[f.ID] = true
+	}
+	files, err := source.Local(filepath.Join(repos, "injection"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const p = ".github/workflows/triage.yml"
+	files.Data[p] = append([]byte("# a new comment\n\n"), files.Data[p]...)
+	e, _ := rules.New(nil)
+	b, err := Run(context.Background(), []analyze.Input{{Repo: "acme/injection", Files: files.Data}}, e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range b.Findings {
+		if !seen[f.ID] {
+			t.Errorf("id of %s at %s changed when lines moved", f.Rule, f.Evidence[0])
+		}
+	}
+}
+
+func TestIgnore(t *testing.T) {
+	files := map[string][]byte{}
+	f, err := source.Local(filepath.Join(repos, "vulnerable-release"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range f.Data {
+		files[k] = v
+	}
+	e, _ := rules.New(nil)
+	scan := func(cfg string) (*Report, error) {
+		files[".blastmap.yml"] = []byte(cfg)
+		return Run(context.Background(), []analyze.Input{{Repo: "acme/x", Files: files}}, e)
+	}
+	soon := time.Now().AddDate(0, 1, 0).Format(time.DateOnly)
+	rep, err := scan("ignore:\n  - rule: unpinned-action\n    entry: some/*\n    reason: we own this action\n    expires: " + soon + "\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range rep.Findings {
+		if (f.Ignored != nil) != (f.Rule == "unpinned-action") {
+			t.Errorf("%s: ignored = %v", f.Rule, f.Ignored)
+		}
+	}
+	if _, err := scan("ignore:\n  - rule: unpinned-action\n"); err == nil {
+		t.Error("an entry without a reason and expiry must be an error")
+	}
+}
