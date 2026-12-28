@@ -19,8 +19,20 @@ import (
 	"blastmap/internal/store"
 )
 
+// withEnvFile adds the --env-file flag to a command that needs settings.
+func withEnvFile(c *cobra.Command) *cobra.Command {
+	name := c.Flags().String("env-file", "", "read settings from a file with NAME=value lines")
+	c.PreRunE = func(*cobra.Command, []string) error {
+		if *name == "" {
+			return nil
+		}
+		return config.ReadFile(*name)
+	}
+	return c
+}
+
 func migrateCmd() *cobra.Command {
-	return &cobra.Command{
+	return withEnvFile(&cobra.Command{
 		Use:   "migrate",
 		Short: "Create or update the database schema",
 		Args:  cobra.NoArgs,
@@ -41,7 +53,7 @@ func migrateCmd() *cobra.Command {
 			fmt.Fprintf(cmd.OutOrStdout(), "database is up to date (%d new migrations)\n", n)
 			return nil
 		},
-	}
+	})
 }
 
 // parts is what serve and worker share.
@@ -106,7 +118,7 @@ func workerCmd() *cobra.Command {
 	}
 	c.Flags().BoolVar(&once, "once", false, "sync everything one time and exit")
 	c.Flags().DurationVar(&every, "resync", 24*time.Hour, "full sync of each organization, in case a webhook was lost")
-	return c
+	return withEnvFile(c)
 }
 
 func runWorker(ctx context.Context, p *parts, w *jobs.Worker, s *orgsync.Syncer, every time.Duration) {
@@ -180,5 +192,5 @@ func serveCmd() *cobra.Command {
 		},
 	}
 	c.Flags().BoolVar(&withWorker, "with-worker", false, "also run a worker in this process (small setups)")
-	return c
+	return withEnvFile(c)
 }

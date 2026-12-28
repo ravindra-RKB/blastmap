@@ -1,0 +1,14 @@
+**/node_modules
+.git
+.tools
+.demo
+bin
+dist
+docs
+internal/webui/dist/*
+web/test-results
+web/playwright-report
+**/*.exe
+**/*.pem
+**/.env
+**/.env.*

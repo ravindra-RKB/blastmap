@@ -65,7 +65,7 @@ func reachCmd() *cobra.Command {
 	}
 	f.add(c)
 	c.Flags().BoolVar(&f.paths, "paths", false, "print the whole path to each node, not only its last step")
-	return c
+	return withEnvFile(c)
 }
 
 func whoCmd() *cobra.Command {
@@ -91,7 +91,7 @@ func whoCmd() *cobra.Command {
 		},
 	}
 	f.add(c)
-	return c
+	return withEnvFile(c)
 }
 
 // asker answers path questions from memory or from the database.

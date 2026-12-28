@@ -32,6 +32,36 @@ type Config struct {
 	WebURL        string
 }
 
+// ReadFile adds the settings of a file with NAME=value lines to the environment.
+// Variables that are already set win.
+func ReadFile(name string) error {
+	data, err := os.ReadFile(name) //nolint:gosec // the operator names this file
+	if err != nil {
+		return err
+	}
+	for i, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSpace(strings.TrimPrefix(line, "\ufeff"))
+		if line == "" || line[0] == '#' {
+			continue
+		}
+		k, v, ok := strings.Cut(line, "=")
+		k = strings.TrimSpace(k)
+		if !ok || !strings.HasPrefix(k, "BLASTMAP_") {
+			return fmt.Errorf("%s line %d: expected BLASTMAP_NAME=value", name, i+1) // never print the line, it may hold a secret
+		}
+		v = strings.TrimSpace(v)
+		if n := len(v); n >= 2 && (v[0] == '"' || v[0] == '\'') && v[n-1] == v[0] {
+			v = v[1 : n-1]
+		}
+		if os.Getenv(k) == "" {
+			if err := os.Setenv(k, v); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 // DatabaseURL reads only the address of the database.
 func DatabaseURL() (ghapi.Secret, error) {
 	v := os.Getenv("BLASTMAP_DATABASE_URL")
