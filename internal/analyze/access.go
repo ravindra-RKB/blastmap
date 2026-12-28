@@ -194,7 +194,9 @@ func (a *analyzer) secrets(w *workflow.Workflow, j *workflow.Job, jk string, ste
 				names := a.secretNames(w, r, map[string]bool{})
 				for _, name := range names {
 					key := a.secretEdge(w, j, jk, name, file, lineOf(sp.Start))
-					out = append(out, secretUse{name, key, step})
+					if key != "" {
+						out = append(out, secretUse{name, key, step})
+					}
 				}
 			}
 		}
@@ -260,19 +262,26 @@ func (a *analyzer) secretNames(w *workflow.Workflow, ref string, seen map[string
 	return out
 }
 
+// secretEdge returns the key of the secret, or nothing when it does not exist.
 func (a *analyzer) secretEdge(w *workflow.Workflow, j *workflow.Job, jk, name, file string, line int) string {
 	n := graph.Node{Key: SecretKey(a.in.Repo, name), Kind: graph.Secret, Name: name, Repo: a.in.Repo, Props: graph.Props{}}
 	e := graph.Edge{Kind: graph.ReadsSecret, Src: jk, Grants: graph.Read, Evidence: a.ev(file, line)}
+	elsewhere := len(a.callers[w.Path]) == 0 && !startsAlone(w)
 	if name == "*" {
 		n.Name = "every secret of the repository"
 		n.Props["wildcard"] = true
 		a.gap(file, line, "job %q receives every secret; their names are not in the workflow file", j.ID)
-	} else if a.in.Secrets != nil {
-		if found, ok := a.in.Secrets(name, j.Environment); ok {
+	} else if a.in.Secrets != nil && !elsewhere {
+		switch found, status := a.in.Secrets(name, j.Environment); status {
+		case SecretFound:
 			n = found
+		case SecretMissing:
+			a.gap(file, line, "secret %s is used here, but no such secret exists", name)
+			return ""
+		case SecretUnknown:
 		}
 	}
-	if len(a.callers[w.Path]) == 0 && !startsAlone(w) {
+	if elsewhere {
 		e.Confidence, e.Reason = graph.Inferred, "the caller of this reusable workflow decides which secret this is"
 	}
 	a.g.AddNode(n)

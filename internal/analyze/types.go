@@ -11,6 +11,16 @@ import (
 	"blastmap/internal/workflow"
 )
 
+// SecretStatus is what is known about a secret name.
+type SecretStatus int
+
+// Statuses.
+const (
+	SecretUnknown SecretStatus = iota // the settings could not be read
+	SecretFound
+	SecretMissing // no secret with this name exists, so its value is empty
+)
+
 // Input is one repository at one commit.
 type Input struct {
 	Repo   string // owner/name
@@ -24,7 +34,7 @@ type Input struct {
 	Actions func(owner, repo, path, ref string) (*workflow.Action, bool)
 	// Secrets resolves a secret name to a node that already exists, for
 	// example an organization secret found through the API. It may be nil.
-	Secrets func(name, environment string) (graph.Node, bool)
+	Secrets func(name, environment string) (graph.Node, SecretStatus)
 	// Transitive adds indirect npm dependencies from package-lock.json.
 	Transitive bool
 }

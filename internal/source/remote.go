@@ -30,6 +30,8 @@ type Remote struct {
 	// RawBase overrides the raw host in tests.
 	RawBase string
 	HTTP    *http.Client
+	// Blobs keeps file contents between loads. It may be nil.
+	Blobs *BlobCache
 
 	mu      sync.Mutex
 	actions map[string]*workflow.Action
@@ -131,7 +133,14 @@ func isFatal(ctx context.Context, err error) bool {
 
 func (r *Remote) read(ctx context.Context, repo, sha string, e ghapi.TreeEntry, limit int64) ([]byte, error) {
 	if !r.Anonymous {
-		return r.API.Blob(ctx, repo, e.SHA)
+		if b, ok := r.Blobs.get(e.SHA); ok {
+			return b, nil
+		}
+		b, err := r.API.Blob(ctx, repo, e.SHA)
+		if err == nil {
+			r.Blobs.put(e.SHA, b)
+		}
+		return b, err
 	}
 	return r.raw(ctx, repo, sha, e.Path, limit)
 }
