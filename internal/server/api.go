@@ -57,6 +57,9 @@ func (s *server) routes(mux *http.ServeMux) {
 		"POST /api/orgs/{org}/ignores":        s.addIgnore,
 		"DELETE /api/orgs/{org}/ignores/{id}": s.removeIgnore,
 		"POST /api/orgs/{org}/playground":     s.playground,
+		"GET /api/orgs/{org}/fixes":           s.listFixes,
+		"POST /api/orgs/{org}/fixes/preview":  s.previewFix,
+		"POST /api/orgs/{org}/fixes":          s.openFix,
 	} {
 		mux.HandleFunc(pattern, s.inOrg(h))
 	}

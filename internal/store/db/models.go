@@ -29,6 +29,18 @@ type Edge struct {
 	DeletedAt  *time.Time
 }
 
+type FixPull struct {
+	ID         int64
+	OrgID      int64
+	RepoID     int64
+	Number     int32
+	BaseSha    string
+	ChangeHash string
+	Edits      int32
+	ApprovedBy string
+	CreatedAt  time.Time
+}
+
 type Ignore struct {
 	ID        int64
 	OrgID     int64

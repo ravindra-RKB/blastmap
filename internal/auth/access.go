@@ -87,7 +87,8 @@ func (a *Auth) Org(ctx context.Context, s *Session, login string) (Org, bool, er
 	return Org{}, false, nil
 }
 
-func (a *Auth) loadOrgs(ctx context.Context, s *Session) ([]Org, error) {
+// Client calls GitHub as the signed-in person.
+func (a *Auth) Client(ctx context.Context, s *Session) (*ghapi.Client, error) {
 	tok, err := a.token(ctx, s)
 	if err != nil {
 		return nil, err
@@ -97,6 +98,14 @@ func (a *Auth) loadOrgs(ctx context.Context, s *Session) ([]Org, error) {
 		return nil, err
 	}
 	c.MaxWait = 5 * time.Second
+	return c, nil
+}
+
+func (a *Auth) loadOrgs(ctx context.Context, s *Session) ([]Org, error) {
+	c, err := a.Client(ctx, s)
+	if err != nil {
+		return nil, err
+	}
 	list, err := ghapi.List[ghapi.Installation](ctx, c, "user/installations", "installations")
 	if err != nil {
 		return nil, signedOut(err)

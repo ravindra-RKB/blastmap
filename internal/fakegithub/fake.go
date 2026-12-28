@@ -120,6 +120,20 @@ type token struct {
 	user    *Account
 	inst    *installation
 	expires time.Time
+	// A token can be limited to some repos and permissions.
+	repos       map[int64]bool
+	permissions map[string]string
+}
+
+func (t *token) may(perm string) string {
+	if t.permissions != nil {
+		return t.permissions[perm]
+	}
+	return t.inst.app.permissions[perm]
+}
+
+func (t *token) covers(r *Repo) bool {
+	return t.inst.covers(r) && (t.repos == nil || t.repos[r.ID])
 }
 
 // Failure makes the next requests to a path fail.

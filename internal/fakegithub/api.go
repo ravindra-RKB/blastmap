@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"path"
@@ -163,7 +164,7 @@ func (c *call) need(perm, level string) {
 	if c.tok == nil || c.tok.inst == nil {
 		return
 	}
-	have := c.tok.inst.app.permissions[perm]
+	have := c.tok.may(perm)
 	if have != "write" && (have != "read" || level == "write") {
 		fail(http.StatusForbidden, "Resource not accessible by integration")
 	}
@@ -190,7 +191,7 @@ func (c *call) check(r *Repo, level Role) *Repo {
 			panic(notFound)
 		}
 	case c.tok.inst != nil:
-		if !c.tok.inst.covers(r) && (r.Private || level != Pull) {
+		if !c.tok.covers(r) && (r.Private || level != Pull) {
 			panic(notFound)
 		}
 	default:
@@ -331,8 +332,40 @@ func (s *Server) appRoutes() {
 		if in.suspended != nil {
 			fail(http.StatusForbidden, "This installation has been suspended")
 		}
-		exp := s.now().Add(time.Hour)
-		return obj{"token": s.newToken("ghs_", &token{inst: in, expires: exp}), "expires_at": exp.UTC().Format(time.RFC3339), "permissions": in.app.permissions}
+		var scope struct {
+			RepositoryIDs []int64 `json:"repository_ids"`
+			Permissions   map[string]string
+		}
+		if c.r.ContentLength > 0 {
+			c.body(&scope)
+		}
+		tok := &token{inst: in, expires: s.now().Add(time.Hour), permissions: scope.Permissions}
+		for k, v := range scope.Permissions {
+			if have := in.app.permissions[k]; have != "write" && have != v {
+				fail(http.StatusUnprocessableEntity, "The permissions requested are not granted to this installation.")
+			}
+		}
+		for _, id := range scope.RepositoryIDs {
+			if r := s.repos[id]; r == nil || !in.covers(r) {
+				fail(http.StatusUnprocessableEntity, "There is at least one repository that does not exist or is not accessible to the parent installation.")
+			}
+			if tok.repos == nil {
+				tok.repos = map[int64]bool{}
+			}
+			tok.repos[id] = true
+		}
+		return obj{"token": s.newToken("ghs_", tok), "expires_at": tok.expires.UTC().Format(time.RFC3339), "permissions": in.app.permissions}
+	})
+	s.handle("GET /orgs/{org}/installation", 200, func(c *call) any {
+		if c.app == nil {
+			fail(http.StatusUnauthorized, "A JSON web token could not be decoded")
+		}
+		for _, in := range s.insts {
+			if in.app == c.app && strings.EqualFold(in.account.Login, c.r.PathValue("org")) {
+				return installationJSON(in)
+			}
+		}
+		panic(notFound)
 	})
 	s.handle("GET /installation/repositories", 200, func(c *call) any {
 		if c.tok == nil || c.tok.inst == nil {
@@ -595,6 +628,19 @@ func (s *Server) gitRoutes() {
 		}
 		return r.git.blobs[e.SHA]
 	})
+	s.handle("GET /repos/{owner}/{repo}/git/commits/{sha}", 200, func(c *call) any {
+		r := c.repo(Pull)
+		c.need("contents", "read")
+		k := r.git.commits[c.r.PathValue("sha")]
+		if k == nil {
+			panic(notFound)
+		}
+		parents := []obj{}
+		for _, p := range k.Parents {
+			parents = append(parents, obj{"sha": p})
+		}
+		return obj{"sha": c.r.PathValue("sha"), "message": k.Message, "tree": obj{"sha": k.Tree}, "parents": parents}
+	})
 	s.handle("GET /repos/{owner}/{repo}/git/ref/{ref...}", 200, func(c *call) any {
 		r := c.repo(Pull)
 		c.need("contents", "read")
@@ -694,7 +740,7 @@ func (s *Server) gitRoutes() {
 		if reflect.DeepEqual(pick(before), pick(after)) || c.tok == nil || c.tok.inst == nil {
 			return
 		}
-		if c.tok.inst.app.permissions["workflows"] != "write" {
+		if c.tok.may("workflows") != "write" {
 			fail(http.StatusForbidden, "refusing to allow a GitHub App to create or update workflow without `workflows` permission")
 		}
 	}
@@ -767,3 +813,10 @@ func (s *Server) Ref(r *Repo, ref string) string {
 }
 
 func query(u *url.URL, k string) string { return u.Query().Get(k) }
+
+// Refs returns all branches and tags of a repo.
+func (s *Server) Refs(r *Repo) map[string]string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return maps.Clone(r.git.refs)
+}

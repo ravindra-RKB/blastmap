@@ -4,6 +4,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -35,12 +36,19 @@ type server struct {
 	engine *rules.Engine
 	play   *playground.Runner
 	cache  *findingCache
+	fixer  *ghapi.App    // nil when pull requests are not set up
+	fixes  chan struct{} // limits how many changes are prepared at once
 }
 
 // New returns the handler for all routes.
 func New(d Deps) (http.Handler, error) {
-	s := &server{Deps: d, cache: newFindingCache(64)}
+	s := &server{Deps: d, cache: newFindingCache(64), fixes: make(chan struct{}, 3)}
 	var err error
+	if f := d.Config.Fixer; f != nil {
+		if s.fixer, err = ghapi.NewApp(d.Config.APIURL, f.ClientID, []byte(f.Key.Reveal()), nil); err != nil {
+			return nil, fmt.Errorf("BlastMap Fixer app: %w", err)
+		}
+	}
 	if s.auth, err = auth.New(d.Config, d.Store, d.Log); err != nil {
 		return nil, err
 	}

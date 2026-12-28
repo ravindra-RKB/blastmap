@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"sync"
 	"time"
 )
@@ -107,9 +108,28 @@ func (a *App) Installation(id int64) *Client {
 	return c
 }
 
+// OrgInstallation returns the installation of this app on an org.
+func (a *App) OrgInstallation(ctx context.Context, org string) (int64, error) {
+	in, err := Get[Installation](ctx, a.Client(), "orgs/"+url.PathEscape(org)+"/installation")
+	return in.ID, err
+}
+
+// ForRepo returns a client whose token works for a single repo and has only the
+// given permissions. The token is not shared or kept.
+func (a *App) ForRepo(installation, repo int64, permissions map[string]string) *Client {
+	c, err := New(a.base, &installationToken{app: a, id: installation, scope: map[string]any{
+		"repository_ids": []int64{repo}, "permissions": permissions,
+	}}, a.http)
+	if err != nil {
+		panic(err) // NewApp checked the address
+	}
+	return c
+}
+
 type installationToken struct {
 	app     *App
 	id      int64
+	scope   any // nil means everything that the installation allows
 	mu      sync.Mutex
 	token   Secret
 	expires time.Time
@@ -125,7 +145,7 @@ func (t *installationToken) Token(ctx context.Context) (Secret, error) {
 	out, err := Send[struct {
 		Token     string    `json:"token"`
 		ExpiresAt time.Time `json:"expires_at"`
-	}](ctx, t.app.Client(), http.MethodPost, fmt.Sprintf("app/installations/%d/access_tokens", t.id), nil)
+	}](ctx, t.app.Client(), http.MethodPost, fmt.Sprintf("app/installations/%d/access_tokens", t.id), t.scope)
 	if err != nil {
 		return "", fmt.Errorf("get installation token: %w", err)
 	}

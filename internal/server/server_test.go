@@ -93,6 +93,8 @@ func setup(t *testing.T) *env {
 	e.gh.AddApp("app-1", "client-secret", &appKey().PublicKey, fakegithub.ReadPermissions())
 	e.gh.Install("app-1", "acme")
 	e.gh.Install("app-1", "rival")
+	e.gh.AddApp("app-2", "", &appKey().PublicKey, fakegithub.FixerPermissions())
+	e.gh.Install("app-2", "acme")
 	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(appKey())})
 	app, err := ghapi.NewApp(gh.URL, "app-1", keyPEM, nil)
 	if err != nil {
@@ -111,6 +113,7 @@ func setup(t *testing.T) *env {
 	e.url = "http://" + srv.Listener.Addr().String()
 	e.cfg = &config.Config{
 		App:           config.App{ClientID: "app-1", ClientSecret: "client-secret", Key: ghapi.Secret(keyPEM)},
+		Fixer:         &config.App{ClientID: "app-2", Key: ghapi.Secret(keyPEM)},
 		WebhookSecret: "hook-secret", EncryptionKey: bytes.Repeat([]byte{7}, 32), URL: e.url, APIURL: gh.URL, WebURL: gh.URL,
 	}
 	h, err := server.New(server.Deps{Config: e.cfg, Store: e.st, App: app, Log: log})
@@ -229,6 +232,9 @@ func routes(org string) [][3]string {
 		{"GET", o + "/path?from=" + url.QueryEscape("action:rival-tools/ship@v1") + "&to=" + url.QueryEscape("repo:rival/vault"), ""},
 		{"POST", o + "/ignores", `{"finding": "x", "reason": "because", "expires": "` + time.Now().AddDate(0, 0, 9).Format(time.DateOnly) + `"}`},
 		{"DELETE", o + "/ignores/1", ""},
+		{"GET", o + "/fixes", ""},
+		{"POST", o + "/fixes/preview", `{"repo": "rival/vault", "pin": true}`},
+		{"POST", o + "/fixes", `{"repo": "rival/vault", "pin": true, "base": "", "hash": ""}`},
 		{"POST", o + "/playground", `{"source": "` + rule + `"}`},
 	}
 }
