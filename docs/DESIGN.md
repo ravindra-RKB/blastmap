@@ -153,6 +153,9 @@ SQL as parameters, so both engines share it.
 
 `affected` has no outgoing rows, so it always ends a path.
 
+When a remote composite action calls another action, the inner one gets its own edge from the job. Pinning
+the outer action does not protect the job from an inner action that is not pinned.
+
 ### Path search
 
 Listing every simple path is exponential. We do not need all of them, only the shortest path to each
@@ -189,16 +192,15 @@ finding contains f if {
     e.props.third_party
     not e.props.pinned
     f := {
-        "entry": e.dst,      # where the attacker starts
-        "job": e.src,        # where the first hop lands
-        "evidence": e.evidence,
+        "edge": e.id,        # the first hop of the attack; evidence and confidence come from it
         "message": sprintf("%s is not pinned to a commit", [e.props.uses]),
     }
 }
 ```
 
 - Input: `{"schema": 1, "nodes": [...], "edges": [...]}`. Job nodes carry their steps, triggers and guards.
-- Output: a set named `finding`. Unknown fields are an error, so a typo fails loudly.
+- Output: a set named `finding`. Each item names an `edge` or a `node`, a `message`, and optionally `evidence`,
+  `confidence`, `reason`, `targets` and `note`. Unknown fields are an error, so a typo fails loudly.
 - Custom rules: `blastmap scan --rules ./my-rules`, or the playground.
 
 | Id | Rule | Confidence |
@@ -218,7 +220,7 @@ finding contains f if {
 | Ease of entry | | Sensitivity of target | | Confidence | |
 |---|---|---|---|---|---|
 | Any GitHub user | 5 | Publish a package, admin an org | 5 | confirmed | 1.0 |
-| Mutable action, dependency | 3 | Secret, write code, deploy | 4 | inferred | 0.75 |
+| Mutable action, dependency | 3 | Secret, write code, deploy | 4 | inferred | 0.8 |
 | Specific account | 2 | OIDC token, other strong scopes | 3 | | |
 | | | Comments, labels, statuses | 2 | | |
 | | | Runner only | 1 | | |
