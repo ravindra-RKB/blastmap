@@ -75,3 +75,11 @@ func TestApply(t *testing.T) {
 		})
 	}
 }
+
+func TestParseEmpty(t *testing.T) {
+	for _, in := range []string{"", "\n", "# nothing yet\n\n  # really\n", "ignore: []\n"} {
+		if list, err := Parse([]byte(in)); err != nil || len(list) != 0 {
+			t.Errorf("%q: %v %v", in, list, err)
+		}
+	}
+}

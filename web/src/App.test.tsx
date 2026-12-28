@@ -1,0 +1,96 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import type { Finding } from './api'
+import { App } from './App'
+
+const evil = '<img src=x onerror=alert(1)>'
+
+const finding: Finding = {
+  id: 'f1',
+  rule: 'secret-exposed-to-unpinned-action',
+  title: 'Secret is exposed',
+  help: 'Pin the action.',
+  severity: 'high',
+  confidence: 'inferred',
+  message: evil,
+  repo: 'acme/sdk',
+  evidence: [{ repo: 'acme/sdk', file: 'release.yml', line: 12, commit: 'c0ffee' }],
+  entry: { key: 'action:x/y@v1', kind: 'action', name: 'x/y@v1' },
+  score: { total: 48, ease: 3, sensitivity: 5, confidence_factor: 0.8, why: ['ease 3 of 5'] },
+  path: [
+    {
+      edge: 'e1',
+      to: { key: 'package:npm/@acme/sdk', kind: 'package', name: '@acme/sdk' },
+      how: 'publishes',
+      confidence: 'inferred',
+      reason: 'the step uses NPM_TOKEN',
+      evidence: [{ repo: 'acme/sdk', file: 'release.yml', line: 14, commit: 'c0ffee' }],
+    },
+  ],
+  can_ignore: true,
+}
+
+let answers: Record<string, [number, unknown]>
+const calls: [string, RequestInit][] = []
+
+beforeEach(() => {
+  calls.length = 0
+  answers = {
+    '/api/me': [200, { login: 'olivia', github: 'https://github.com', orgs: [{ login: 'acme', role: 'owner', repos: 5, synced_at: null }] }],
+    '/api/orgs/acme/findings': [200, { findings: [finding, { ...finding, id: 'f2', can_ignore: false, repo: 'acme/docs' }], warnings: [], synced_at: null }],
+  }
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    calls.push([url, init])
+    const [status, body] = answers[url] ?? [404, { error: `no answer for ${url}` }]
+    return new Response(JSON.stringify(body), { status })
+  })
+  window.history.replaceState(null, '', '/')
+})
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+test('a visitor gets the sign-in page', async () => {
+  answers['/api/me'] = [401, { error: 'please sign in' }]
+  render(<App />)
+  expect((await screen.findByRole('link', { name: 'Sign in with GitHub' })).getAttribute('href')).toBe('/auth/login')
+})
+
+test('findings show the path, the proof and what is inferred', async () => {
+  render(<App />)
+  const rows = await screen.findAllByRole('button', { name: /Secret is exposed/ })
+  expect(rows).toHaveLength(2)
+  fireEvent.click(rows[0] as HTMLElement)
+  const path = await screen.findByRole('list', { name: 'Attack path' })
+  expect(path.textContent).toContain('Inferred because the step uses NPM_TOKEN.')
+  expect(screen.getByRole('link', { name: 'acme/sdk release.yml:14' }).getAttribute('href')).toBe('https://github.com/acme/sdk/blob/c0ffee/release.yml#L14')
+  expect(screen.getByText('Why the score is 48')).toBeTruthy()
+})
+
+test('text from a repository is never markup', async () => {
+  render(<App />)
+  expect(await screen.findAllByText(evil)).toHaveLength(2)
+  expect(document.querySelector('img[src="x"]')).toBeNull()
+})
+
+test('ignoring needs a reason and write access', async () => {
+  render(<App />)
+  const rows = await screen.findAllByRole('button', { name: /Secret is exposed/ })
+  fireEvent.click(rows[1] as HTMLElement)
+  expect(await screen.findByText(/Only people who can push to acme\/docs/)).toBeTruthy()
+  fireEvent.click(rows[0] as HTMLElement)
+  answers['/api/orgs/acme/ignores'] = [400, { error: 'the ignore needs a reason' }]
+  fireEvent.change(await screen.findByLabelText('Reason'), { target: { value: 'known and accepted' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Ignore finding' }))
+  expect((await screen.findByRole('alert')).textContent).toBe('the ignore needs a reason')
+  const sent = calls.find(([u]) => u === '/api/orgs/acme/ignores')
+  expect(JSON.parse(String(sent?.[1].body))).toMatchObject({ finding: 'f1', reason: 'known and accepted' })
+})
+
+test('an unknown organization is not opened', async () => {
+  window.history.replaceState(null, '', '/rival/findings')
+  render(<App />)
+  expect((await screen.findByRole('alert')).textContent).toContain('do not have access')
+  await waitFor(() => expect(calls.every(([u]) => !u.includes('rival'))).toBe(true))
+})

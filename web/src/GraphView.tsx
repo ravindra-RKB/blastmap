@@ -1,7 +1,7 @@
 import cytoscape from 'cytoscape'
 import dagre from 'cytoscape-dagre'
 import { useEffect, useRef } from 'react'
-import { type Picture, kindName } from './api'
+import { type Edge, type Picture, kindName } from './api'
 
 cytoscape.use(dagre)
 
@@ -28,6 +28,12 @@ const color: Record<string, string> = {
   job: '#6b46c1',
 }
 
+// Edges are stored the way GitHub describes them, for example "job uses action".
+// A compromise moves the other way there: from the action into the job.
+export function attackDirection(e: Pick<Edge, 'kind' | 'src' | 'dst'>): [string, string] {
+  return e.kind === 'uses_action' || e.kind === 'depends_on' ? [e.dst, e.src] : [e.src, e.dst]
+}
+
 const short = (s: string) => (s.length > 28 ? `${s.slice(0, 13)}…${s.slice(-14)}` : s)
 
 export function GraphView({ picture, root, picked, path, onPick }: Props) {
@@ -47,7 +53,10 @@ export function GraphView({ picture, root, picked, path, onPick }: Props) {
       container: box.current,
       elements: [
         ...picture.nodes.map((n) => ({ data: { id: n.key, label: `${short(n.name)}\n${kindName(n.kind)}`, color: color[n.kind] ?? '#666' } })),
-        ...picture.edges.map((e) => ({ data: { id: `e:${e.id}`, edge: e.id, source: e.src, target: e.dst }, classes: e.confidence })),
+        ...picture.edges.map((e) => {
+          const [source, target] = attackDirection(e)
+          return { data: { id: `e:${e.id}`, edge: e.id, source, target }, classes: e.confidence }
+        }),
       ],
       style: [
         {
@@ -99,7 +108,7 @@ export function GraphView({ picture, root, picked, path, onPick }: Props) {
     <figure className="graph">
       <div ref={box} className="canvas" role="img" aria-label={`Graph with ${picture.nodes.length} nodes. The list next to it holds the same nodes.`} />
       <figcaption>
-        <span className="legend solid">confirmed</span> <span className="legend dashed">inferred</span>
+        Arrows point where an attack goes. <span className="legend solid">confirmed</span> <span className="legend dashed">inferred</span>
         <button type="button" onClick={() => graph.current?.fit(undefined, 30)}>
           Fit
         </button>

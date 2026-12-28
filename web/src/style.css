@@ -90,6 +90,7 @@ li.detail { display: block; }
 aside { display: flex; flex-direction: column; gap: 0.75rem; }
 aside .results { max-height: 22rem; }
 .graph { margin: 0; background: var(--card); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.__________cytoscape_container { position: relative; }
 .canvas { position: relative; height: min(34rem, 65vh); }
 .graph figcaption { display: flex; align-items: center; gap: 1rem; padding: 0.4rem 0.8rem; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.85em; }
 .graph figcaption button { margin-left: auto; padding: 0.1rem 0.6rem; }

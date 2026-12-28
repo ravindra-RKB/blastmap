@@ -20,7 +20,7 @@ export function Explore() {
         <h1>Explore</h1>
       </div>
       <div className="explore-bar">
-        <Search org={org} onPick={(n) => setParams({ node: n.key, mode })} />
+        <Search key={node} org={org} open={!node} onPick={(n) => setParams({ node: n.key, mode })} />
         <div className="tabs" role="group" aria-label="Question">
           <button type="button" aria-pressed={mode === 'reach'} onClick={() => set({ mode: 'reach' })}>
             What can it reach?
@@ -37,11 +37,12 @@ export function Explore() {
   )
 }
 
-function Search({ org, onPick }: { org: string; onPick: (n: GraphNode) => void }) {
+function Search({ org, open, onPick }: { org: string; open: boolean; onPick: (n: GraphNode) => void }) {
   const [q, setQ] = useState('')
   const [kind, setKind] = useState('')
   const text = useDeferredValue(q)
-  const { data, error, loading } = useApi<GraphNode[]>(orgPath(org, `nodes?${new URLSearchParams({ q: text, kind })}`))
+  const wanted = open || text !== '' || kind !== ''
+  const { data, error, loading } = useApi<GraphNode[]>(wanted ? orgPath(org, `nodes?${new URLSearchParams({ q: text, kind })}`) : null)
   return (
     <div className="search">
       <div>
@@ -56,7 +57,7 @@ function Search({ org, onPick }: { org: string; onPick: (n: GraphNode) => void }
         <input type="search" aria-label="Search the graph" placeholder="Search an action, package, person, secret…" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
       <Status loading={loading && !data} error={error}>
-        <ul className="results" aria-label="Search results">
+        {wanted && <ul className="results" aria-label="Search results">
           {data?.map((n) => (
             <li key={n.key}>
               <button type="button" onClick={() => onPick(n)}>
@@ -65,7 +66,7 @@ function Search({ org, onPick }: { org: string; onPick: (n: GraphNode) => void }
             </li>
           ))}
           {data?.length === 0 && <li className="muted">Nothing found.</li>}
-        </ul>
+        </ul>}
       </Status>
     </div>
   )

@@ -379,3 +379,28 @@ func TestWebhookChecks(t *testing.T) {
 		t.Errorf("empty secret: got %d", got)
 	}
 }
+
+// A repo that was read completely must not claim that something is missing.
+func TestCleanReposHaveNoGaps(t *testing.T) {
+	e := setup(t, readOnly)
+	e.full()
+	repos, err := e.st.LiveRepos(context.Background(), e.org().ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range repos {
+		if string(r.Gaps) != "[]" && string(r.Gaps) != "null" {
+			t.Errorf("%s: %s", r.Name, r.Gaps)
+		}
+	}
+	// A broken file is reported and ignores nothing.
+	e.gh.Commit(e.gh.Docs, "main", "Ignore everything", "intern-kit", map[string]string{".blastmap.yml": "ignore: [{rule: script-injection}]"})
+	e.full()
+	r, err := e.st.RepoByGithubID(context.Background(), db.RepoByGithubIDParams{OrgID: e.org().ID, GithubID: e.gh.Docs.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(r.Gaps), "nothing is ignored") || r.IgnoreFile != "" {
+		t.Errorf("gaps %s, file %q", r.Gaps, r.IgnoreFile)
+	}
+}

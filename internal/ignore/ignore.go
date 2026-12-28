@@ -3,6 +3,7 @@
 package ignore
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"path"
@@ -37,6 +38,9 @@ func Parse(data []byte) ([]Rule, error) {
 	if len(data) > 1<<20 {
 		return nil, errors.New(File + " is larger than 1 MiB")
 	}
+	if isBlank(data) {
+		return nil, nil
+	}
 	var raw struct {
 		Ignore []Rule `yaml:"ignore"`
 	}
@@ -49,6 +53,16 @@ func Parse(data []byte) ([]Rule, error) {
 		}
 	}
 	return raw.Ignore, nil
+}
+
+// isBlank reports whether a file holds nothing but comments.
+func isBlank(data []byte) bool {
+	for line := range bytes.Lines(data) {
+		if line = bytes.TrimSpace(line); len(line) > 0 && line[0] != '#' {
+			return false
+		}
+	}
+	return true
 }
 
 // Validate checks an entry and prepares it for matching.
