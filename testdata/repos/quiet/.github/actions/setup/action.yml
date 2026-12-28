@@ -1,0 +1,6 @@
+name: Setup
+description: Two jobs run this line, which is one problem
+runs:
+  using: composite
+  steps:
+    - uses: third/setup@v1 # finding

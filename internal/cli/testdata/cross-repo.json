@@ -58,6 +58,7 @@
       },
       "path": [
         {
+          "edge": "uses_action|job:local/vulnerable-release/.github/workflows/release.yml#publish|action:some/action@v3|",
           "to": {
             "key": "job:local/vulnerable-release/.github/workflows/release.yml#publish",
             "kind": "job",
@@ -74,6 +75,7 @@
           ]
         },
         {
+          "edge": "reads_secret|job:local/vulnerable-release/.github/workflows/release.yml#publish|secret:repo:local/vulnerable-release/NPM_TOKEN|",
           "to": {
             "key": "secret:repo:local/vulnerable-release/NPM_TOKEN",
             "kind": "secret",
@@ -90,6 +92,7 @@
           ]
         },
         {
+          "edge": "publishes|secret:repo:local/vulnerable-release/NPM_TOKEN|package:npm/@acme/sdk|",
           "to": {
             "key": "package:npm/@acme/sdk",
             "kind": "package",
@@ -107,6 +110,7 @@
           ]
         },
         {
+          "edge": "depends_on|repo:local/consumer|package:npm/@acme/sdk|",
           "to": {
             "key": "repo:local/consumer",
             "kind": "repo",
@@ -123,6 +127,7 @@
           ]
         },
         {
+          "edge": "depends_on|job:local/consumer/.github/workflows/ci.yml#test|repo:local/consumer|",
           "to": {
             "key": "job:local/consumer/.github/workflows/ci.yml#test",
             "kind": "job",
@@ -139,6 +144,7 @@
           ]
         },
         {
+          "edge": "reads_secret|job:local/consumer/.github/workflows/ci.yml#test|secret:repo:local/consumer/AWS_DEPLOY_KEY|",
           "to": {
             "key": "secret:repo:local/consumer/AWS_DEPLOY_KEY",
             "kind": "secret",
@@ -242,6 +248,7 @@
       },
       "path": [
         {
+          "edge": "uses_action|job:local/vulnerable-release/.github/workflows/release.yml#publish|action:some/action@v3|",
           "to": {
             "key": "job:local/vulnerable-release/.github/workflows/release.yml#publish",
             "kind": "job",
@@ -258,6 +265,7 @@
           ]
         },
         {
+          "edge": "reads_secret|job:local/vulnerable-release/.github/workflows/release.yml#publish|secret:repo:local/vulnerable-release/NPM_TOKEN|",
           "to": {
             "key": "secret:repo:local/vulnerable-release/NPM_TOKEN",
             "kind": "secret",
@@ -274,6 +282,7 @@
           ]
         },
         {
+          "edge": "publishes|secret:repo:local/vulnerable-release/NPM_TOKEN|package:npm/@acme/sdk|",
           "to": {
             "key": "package:npm/@acme/sdk",
             "kind": "package",
@@ -291,6 +300,7 @@
           ]
         },
         {
+          "edge": "depends_on|repo:local/consumer|package:npm/@acme/sdk|",
           "to": {
             "key": "repo:local/consumer",
             "kind": "repo",
@@ -307,6 +317,7 @@
           ]
         },
         {
+          "edge": "depends_on|job:local/consumer/.github/workflows/ci.yml#test|repo:local/consumer|",
           "to": {
             "key": "job:local/consumer/.github/workflows/ci.yml#test",
             "kind": "job",
@@ -323,6 +334,7 @@
           ]
         },
         {
+          "edge": "reads_secret|job:local/consumer/.github/workflows/ci.yml#test|secret:repo:local/consumer/AWS_DEPLOY_KEY|",
           "to": {
             "key": "secret:repo:local/consumer/AWS_DEPLOY_KEY",
             "kind": "secret",

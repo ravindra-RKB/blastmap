@@ -94,6 +94,8 @@ func Text(w io.Writer, rep *scan.Report, opt Options) error {
 	counts := map[finding.Severity]int{}
 	hidden, ignored, covered := 0, 0, 0
 	many := len(rep.Repos) > 1
+	groups := map[string][]*finding.Finding{}
+	var order []string
 	for i := range rep.Findings {
 		f := &rep.Findings[i]
 		if f.Ignored != nil {
@@ -109,13 +111,24 @@ func Text(w io.Writer, rep *scan.Report, opt Options) error {
 			hidden++
 			continue
 		}
-		p.finding(f, many, opt)
+		k := f.ID
+		if !opt.Verbose && f.Severity != finding.Note {
+			// One action used in twenty jobs is one thing to fix.
+			k = strings.Join([]string{f.Rule, f.Repo, f.Entry.Key, string(f.Severity)}, "|")
+		}
+		if groups[k] == nil {
+			order = append(order, k)
+		}
+		groups[k] = append(groups[k], f)
+	}
+	for _, k := range order {
+		p.finding(groups[k][0], groups[k][1:], many, opt)
 	}
 	p.summary(rep, counts, hidden, ignored, covered, opt)
 	return p.err
 }
 
-func (p *printer) finding(f *finding.Finding, many bool, opt Options) {
+func (p *printer) finding(f *finding.Finding, same []*finding.Finding, many bool, opt Options) {
 	p.style(severityColor[f.Severity], strings.ToUpper(string(f.Severity)))
 	if f.Severity != finding.Note {
 		p.printf(" %d", f.Score.Total)
@@ -158,7 +171,26 @@ func (p *printer) finding(f *finding.Finding, many bool, opt Options) {
 		}
 		p.printf("  fix: %s\n", f.Help)
 	}
+	if len(same) > 0 {
+		p.printf("  same problem in %d more %s (--verbose shows each path):\n", len(same), plural(len(same), "place", "places"))
+		for i, x := range same {
+			if i == 5 {
+				p.printf("    and %d more\n", len(same)-i)
+				break
+			}
+			p.printf("    ")
+			p.style(cyan, first(x.Evidence).String())
+			p.printf("  id: %s\n", x.ID)
+		}
+	}
 	p.printf("  id: %s\n\n", f.ID)
+}
+
+func first(list []graph.Evidence) graph.Evidence {
+	if len(list) == 0 {
+		return graph.Evidence{}
+	}
+	return list[0]
 }
 
 func plural(n int, one, many string) string {

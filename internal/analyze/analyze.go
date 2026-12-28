@@ -378,8 +378,14 @@ func (a *analyzer) reusable(w *workflow.Workflow, j *workflow.Job, jk string) {
 }
 
 func (a *analyzer) thirdParty(u uses) bool {
+	if u.kind == usesDocker {
+		// An image namespace with the name of the repo's owner counts as their
+		// own. GitHub guarantees that for ghcr.io. For Docker Hub it is likely.
+		o, _ := imageOwner(u.raw)
+		return o == "" || o != a.owner
+	}
 	o := strings.ToLower(u.owner)
-	return u.kind == usesDocker || o != a.owner && o != "actions" && o != "github"
+	return o != a.owner && o != "actions" && o != "github"
 }
 
 func (a *analyzer) usesActions(w *workflow.Workflow, j *workflow.Job, jk string, steps []flatStep) {
@@ -424,6 +430,9 @@ func (a *analyzer) actionEdgeFor(w *workflow.Workflow, jk string, u uses, writte
 	node := graph.Node{Key: u.key(), Kind: graph.Action, Name: strings.TrimPrefix(u.key(), "action:"), Props: graph.Props{"ref": u.ref}}
 	if u.kind == usesDocker {
 		node.Props["docker"] = true
+		if _, official := imageOwner(u.raw); official {
+			node.Props["official_image"] = true
+		}
 	} else {
 		node.Props["owner"], node.Props["repo"] = strings.ToLower(u.owner), u.slug()
 	}

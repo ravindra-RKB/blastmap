@@ -1,0 +1,41 @@
+# Patterns that caused false alarms on public repositories. Only the line marked
+# "finding" in the composite action may be reported.
+name: Quiet
+on:
+  pull_request_target:
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  own-image:
+    runs-on: ubuntu-latest
+    container: ghcr.io/acme/tools:latest # own image
+    steps:
+      - run: gh pr comment 1 --body hello
+        env:
+          GH_TOKEN: ${{ secrets.BOT_TOKEN }}
+  context-file:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Text that the shell never looks at
+        run: |
+          cat > "${RUNNER_TEMP}/context.json" << '__END__'
+          ${{ toJson(github) }}
+          __END__
+      - name: Uses the token inside the github context
+        run: python .github/scripts/label.py
+        env:
+          CONTEXT: ${{ toJson(github) }}
+  first:
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+  second:
+    runs-on: ubuntu-latest
+    permissions: {}
+    container: debian:stable # not an action, and there is no secret here
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup

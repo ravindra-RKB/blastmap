@@ -229,6 +229,9 @@ func (a *analyzer) inject(w *workflow.Workflow, j *workflow.Job, jk string, s *f
 			if !ok {
 				continue
 			}
+			if sink == "run" && isInert(script, sp, r) {
+				continue
+			}
 			line := lineOf(sp.Start)
 			a.g.AddEdge(en.edge(jk, "script-injection", fmt.Sprintf("%s:%d|%s", s.file, line, r), a.evNode(s.file, line), graph.Props{
 				"expression": strings.TrimSuffix(r, ".**"), "written": sp.Body, "sink": sink,

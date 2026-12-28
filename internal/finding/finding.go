@@ -71,6 +71,7 @@ type Target struct {
 
 // Hop is one printed step of the main path.
 type Hop struct {
+	Edge       string           `json:"edge"` // id of the edge in the graph
 	To         NodeRef          `json:"to"`
 	How        string           `json:"how"`
 	Confidence graph.Confidence `json:"confidence"`
@@ -99,13 +100,15 @@ type Finding struct {
 	// CoveredBy is the id of a finding that says more about the same step.
 	CoveredBy string `json:"covered_by,omitempty"`
 
-	edge string
+	edges []string
 }
 
 // Ignored says who accepted a finding and until when.
 type Ignored struct {
 	Reason  string `json:"reason"`
 	Expires string `json:"expires"`
+	By      string `json:"by,omitempty"` // who ignored it in the web UI
+	ID      int64  `json:"id,omitempty"` // row in the web UI
 }
 
 const maxTargets = 50
@@ -118,18 +121,26 @@ func Build(ctx context.Context, g *graph.Graph, raws []rules.Raw, defs []rules.R
 	}
 	var out []Finding
 	seen := map[string]int{}
+	places := map[string]int{}
 	for _, r := range raws {
 		f, err := build(ctx, g, r, byID[r.Rule])
 		if err != nil {
 			return nil, err
 		}
-		// The same problem twice in one place gets a counter, so ids are unique
-		// and stay stable when unrelated lines move.
+		f.edges = []string{r.Edge}
+		// Two jobs that run the same line, for example in a composite action,
+		// have one problem, not two.
+		if i, ok := places[place(f)]; ok && r.Edge != "" {
+			out[i] = merge(out[i], f)
+			continue
+		}
+		places[place(f)] = len(out)
+		// The same text twice in one job gets a counter, so ids are unique and
+		// stay stable when unrelated lines move.
 		seen[f.ID]++
 		if n := seen[f.ID]; n > 1 {
 			f.ID = fmt.Sprintf("%s-%d", f.ID, n)
 		}
-		f.edge = r.Edge
 		out = append(out, f)
 	}
 	cover(out)
@@ -161,14 +172,45 @@ func cover(list []Finding) {
 	exposed := map[string]string{}
 	for _, f := range list {
 		if f.Rule == "secret-exposed-to-unpinned-action" {
-			exposed[f.edge] = f.ID
+			for _, e := range f.edges {
+				exposed[e] = f.ID
+			}
 		}
 	}
 	for i := range list {
 		if list[i].Rule == "unpinned-action" {
-			list[i].CoveredBy = exposed[list[i].edge]
+			for _, e := range list[i].edges {
+				if id := exposed[e]; id != "" {
+					list[i].CoveredBy = id
+				}
+			}
 		}
 	}
+}
+
+// place identifies the line that has to change.
+func place(f Finding) string {
+	e := first(f.Evidence)
+	return fmt.Sprintf("%s|%s|%s|%s|%s:%d|%s", f.Rule, f.Entry.Key, f.Repo, e.Repo, e.File, e.Line, f.Message)
+}
+
+// merge keeps the worse of two findings about one line, with the targets of both.
+func merge(a, b Finding) Finding {
+	if b.Score.Total > a.Score.Total {
+		b.ID = a.ID
+		a, b = b, a
+	}
+	a.edges = append(a.edges, b.edges...)
+	have := map[string]bool{}
+	for _, t := range a.Targets {
+		have[t.Key] = true
+	}
+	for _, t := range b.Targets {
+		if !have[t.Key] && len(a.Targets) < maxTargets {
+			a.Targets = append(a.Targets, t)
+		}
+	}
+	return a
 }
 
 func first(ev []graph.Evidence) graph.Evidence {
@@ -374,6 +416,9 @@ func easeOf(entry *graph.Node, e *graph.Edge) (int, string) {
 		}
 		return 5, "any GitHub user can start it"
 	case graph.Action, graph.Workflow, graph.Package, graph.PackageVersion:
+		if entry.Props["official_image"] == true {
+			return 2, "the attacker first has to take over an official image, which Docker reviews"
+		}
 		return 3, "the attacker first has to take over the upstream project or its tag"
 	}
 	return 2, "the attacker first has to take over a specific account"
@@ -438,7 +483,7 @@ func scopeSensitivity(scope string) int {
 func Hops(g *graph.Graph, p graph.Path) []Hop {
 	out := []Hop{}
 	for _, h := range p {
-		out = append(out, Hop{To: ref(g.Node(h.To.Node)), How: describe(g, h), Confidence: h.Edge.Confidence, Reason: h.Edge.Reason, Evidence: h.Edge.Evidence})
+		out = append(out, Hop{Edge: h.Edge.ID, To: ref(g.Node(h.To.Node)), How: describe(g, h), Confidence: h.Edge.Confidence, Reason: h.Edge.Reason, Evidence: h.Edge.Evidence})
 	}
 	return out
 }

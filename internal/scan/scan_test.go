@@ -85,11 +85,11 @@ func TestFindings(t *testing.T) {
 			"high secret-exposed-to-unpinned-action workflows/unlocked.yml:12 third/by-tag@v1",
 			"high secret-exposed-to-unpinned-action workflows/unlocked.yml:13 third/by-branch/sub/dir@main",
 			"high secret-exposed-to-unpinned-action workflows/unlocked.yml:14 third/short-sha@0123456",
-			"high secret-exposed-to-unpinned-action workflows/unlocked.yml:16 docker://alpine:3",
 			"high unpinned-action workflows/unlocked.yml:12 third/by-tag@v1",
 			"high unpinned-action workflows/unlocked.yml:13 third/by-branch/sub/dir@main",
 			"high unpinned-action workflows/unlocked.yml:14 third/short-sha@0123456",
-			"high unpinned-action workflows/unlocked.yml:16 docker://alpine:3",
+			"medium secret-exposed-to-unpinned-action workflows/unlocked.yml:16 docker://alpine:3",
+			"medium unpinned-action workflows/unlocked.yml:16 docker://alpine:3",
 		},
 		"permissions": {
 			"low excessive-permissions workflows/perms.yml:31 perms.yml / hidden-script",
@@ -101,6 +101,9 @@ func TestFindings(t *testing.T) {
 			"high secret-exposed-to-unpinned-action workflows/caller.yml:14 other/workflows/.github/workflows/deploy.yml@v1",
 			"high unpinned-action workflows/callee.yml:18 third/party@v2",
 			"high unpinned-action workflows/caller.yml:14 other/workflows/.github/workflows/deploy.yml@v1",
+		},
+		"quiet": {
+			"low unpinned-action actions/setup/action.yml:6 third/setup@v1",
 		},
 		"hostile": {
 			"medium script-injection workflows/escape.yml:7 " + anyone,

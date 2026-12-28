@@ -107,8 +107,9 @@ func (s *flatStep) usesToken() bool {
 	has := func(v string) bool {
 		for _, sp := range workflow.FindExprs(v) {
 			for _, r := range sp.Expr.Refs() {
-				if r == "github.token" || r == "secrets.github_token" {
-					return true
+				switch r {
+				case "github.token", "secrets.github_token", "github", "github.*", "secrets", "secrets.*":
+					return true // toJSON(github) holds the token too
 				}
 				if in, ok := strings.CutPrefix(r, "inputs."); ok {
 					for _, up := range s.inputs[in] {

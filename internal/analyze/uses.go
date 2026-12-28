@@ -66,6 +66,30 @@ func parseUses(s string) uses {
 	return u
 }
 
+// imageOwner returns the namespace of an image on Docker Hub or ghcr.io in lower
+// case. official is true for images that Docker itself curates, such as alpine.
+func imageOwner(raw string) (owner string, official bool) {
+	name := strings.ToLower(strings.TrimPrefix(raw, "docker://"))
+	name, _, _ = strings.Cut(name, "@")
+	parts := strings.Split(name, "/")
+	if len(parts) > 1 && strings.ContainsAny(parts[0], ".:") {
+		host := parts[0]
+		if parts = parts[1:]; host != "docker.io" && host != "index.docker.io" {
+			if host == "ghcr.io" && len(parts) > 1 {
+				return parts[0], false
+			}
+			return "", false
+		}
+	}
+	switch {
+	case len(parts) == 1, len(parts) == 2 && parts[0] == "library":
+		return "", true
+	case len(parts) == 2:
+		return parts[0], false
+	}
+	return "", false
+}
+
 func (u uses) slug() string { return strings.ToLower(u.owner + "/" + u.repo) }
 
 // full is owner/repo or owner/repo/path, in lower case except the path.
