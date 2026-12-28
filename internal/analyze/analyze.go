@@ -230,7 +230,7 @@ func (a *analyzer) job(w *workflow.Workflow, j *workflow.Job, wk string, events 
 	secrets := a.secrets(w, j, jk, steps)
 	a.permissionEdges(w, j, jk, node, perms, steps)
 	a.environments(w, j, jk)
-	a.publishing(w, jk, steps, secrets, perms)
+	a.publishing(jk, steps, secrets, perms)
 	a.installs(jk, steps)
 	a.injections(w, j, jk, steps, events)
 	a.checkouts(w, j, jk, steps, events)

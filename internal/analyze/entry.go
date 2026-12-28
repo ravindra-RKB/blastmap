@@ -73,11 +73,11 @@ func softGuard(g workflow.Guard) bool {
 
 func (en *entry) judge() {
 	en.grants, en.confidence, en.ease = graph.None, graph.Confirmed, "anyone"
-	switch {
-	case en.audience == workflow.AudienceTrusted:
+	switch en.audience {
+	case workflow.AudienceTrusted:
 		en.reason = fmt.Sprintf("the %s event needs write access, or a maintainer who merges the change", en.event.name)
 		return
-	case en.audience == workflow.AudienceSandboxed:
+	case workflow.AudienceSandboxed:
 		en.reason = fmt.Sprintf("%s runs from forks get a read-only token and no secrets", en.event.name)
 		return
 	}
@@ -121,9 +121,8 @@ func shorten(s string) string {
 	return `"` + s + `"`
 }
 
-func (a *analyzer) external() string {
+func (a *analyzer) external() {
 	a.g.AddNode(graph.Node{Key: ExternalKey, Kind: graph.External, Name: "anyone with a GitHub account"})
-	return ExternalKey
 }
 
 func (en *entry) edge(jk, via, disc string, ev []graph.Evidence, props graph.Props) graph.Edge {
@@ -346,7 +345,7 @@ func (a *analyzer) checkouts(w *workflow.Workflow, j *workflow.Job, jk string, s
 					events: []string{"pull_request_target", "issue_comment", "workflow_run"}}, s)
 				continue
 			}
-			if !executesWorkspace.MatchString(c.text) {
+			if !executes(c.text) {
 				continue
 			}
 			for _, t := range active {

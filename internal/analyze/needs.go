@@ -74,14 +74,15 @@ var actionNeeds = map[string][]string{
 }
 
 // ghNeeds maps "gh <command> <subcommand>" to write scopes. A missing entry
-// makes the step unknown. Read-only commands map to an empty list.
+// makes the step unknown. Read-only commands map to an empty list. "gh issue"
+// also accepts pull request numbers, and "edit" reads classic projects.
 var ghNeeds = map[string][]string{
-	"pr comment": {"pull-requests", "issues"}, "pr edit": {"pull-requests", "issues"}, "pr review": {"pull-requests"},
+	"pr comment": {"pull-requests", "issues"}, "pr edit": {"pull-requests", "issues", "repository-projects"}, "pr review": {"pull-requests"},
 	"pr close": {"pull-requests", "contents"}, "pr reopen": {"pull-requests"}, "pr ready": {"pull-requests"},
 	"pr merge": {"pull-requests", "contents"}, "pr create": {"pull-requests", "contents"}, "pr lock": {"pull-requests", "issues"},
 	"pr view": {}, "pr list": {}, "pr diff": {}, "pr checks": {}, "pr checkout": {}, "pr status": {},
-	"issue comment": {"issues"}, "issue edit": {"issues"}, "issue close": {"issues"}, "issue create": {"issues"},
-	"issue reopen": {"issues"}, "issue lock": {"issues"}, "issue pin": {"issues"}, "issue delete": {"issues"},
+	"issue comment": {"issues", "pull-requests"}, "issue edit": {"issues", "pull-requests", "repository-projects"}, "issue close": {"issues", "pull-requests"}, "issue create": {"issues", "repository-projects"},
+	"issue reopen": {"issues", "pull-requests"}, "issue lock": {"issues", "pull-requests"}, "issue pin": {"issues"}, "issue delete": {"issues"},
 	"issue view": {}, "issue list": {}, "label create": {"issues"}, "label list": {}, "label edit": {"issues"},
 	"release create": {"contents", "discussions"}, "release upload": {"contents"}, "release edit": {"contents"},
 	"release delete": {"contents"}, "release view": {}, "release list": {}, "release download": {},
@@ -147,6 +148,9 @@ func jobNeeds(steps []flatStep, jobToken bool) needs {
 
 func (n *needs) script(s *flatStep, token bool) {
 	explained := false
+	if strings.Contains(s.Run, "ACTIONS_ID_TOKEN_REQUEST") {
+		n.add("a script that requests an OIDC token", "id-token")
+	}
 	for _, c := range commands(s.Run) {
 		label := firstWords(c.text, 3)
 		switch {

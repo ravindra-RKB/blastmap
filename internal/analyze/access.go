@@ -341,7 +341,7 @@ var credentialName = map[string]*regexp.Regexp{
 	"pypi": regexp.MustCompile(`(?i)PYPI|TWINE`),
 }
 
-func (a *analyzer) publishing(w *workflow.Workflow, jk string, steps []flatStep, secrets []secretUse, p perms) {
+func (a *analyzer) publishing(jk string, steps []flatStep, secrets []secretUse, p perms) {
 	for i := range steps {
 		s := &steps[i]
 		if s.composite {

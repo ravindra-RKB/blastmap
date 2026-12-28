@@ -64,7 +64,7 @@ var (
 	npmRelease = regexp.MustCompile(`^(?:npx\s+|pnpm\s+(?:exec\s+|dlx\s+)?|yarn\s+|bunx\s+)?(?:semantic-release\b|(?:@changesets/cli|changeset)\s+publish\b|lerna\s+publish\b|nx\s+release\s+publish\b)`)
 	pyPublish  = regexp.MustCompile(`^(?:python[0-9.]*\s+-m\s+)?twine\s+upload\b|^(?:uv|poetry|hatch|flit|pdm)\s+publish\b`)
 
-	npmInstall = regexp.MustCompile(`^(?:npm\s+(?:.*\s)?(?:ci|install|i|clean-install)|pnpm\s+(?:.*\s)?(?:install|i)|bun\s+install|yarn(?:\s+(?:install|--\S+).*)?)(?:\s|$)`)
+	npmInstall = regexp.MustCompile(`^(?:npm\s+(?:.*\s)?(?:ci|install|i|clean-install)|pnpm\s+(?:.*\s)?(?:install|i)|bun\s+install)(?:\s|$)|^yarn(?:\s+install\b.*|(?:\s+--\S+)*)\s*$`)
 	pyInstall  = regexp.MustCompile(`^(?:python[0-9.]*\s+-m\s+)?(?:uv\s+)?pip[0-9.]*\s+install\b.*(?:\s-e\b|\s-r\b|\s\.(?:\[|\s|$)|\s"\.\[)|^poetry\s+install\b|^uv\s+sync\b|^pdm\s+(?:install|sync)\b`)
 	npmGlobal  = regexp.MustCompile(`\s(?:-g|--global|--location=global)\b`)
 
@@ -87,6 +87,22 @@ var executesWorkspace = regexp.MustCompile(`^(?:` + strings.Join([]string{
 	`dotnet\s+(?:build|test|run|restore|publish)\b`, `(?:bundle|composer|mix|swift|sbt|lein|stack|cabal)\s`,
 	`docker\s+(?:build|compose|buildx)\b`, `docker-compose\b`, `pre-commit\s+run\b`, `terraform\s+(?:init|plan|apply)\b`,
 }, "|") + `)`)
+
+// runsFile matches an interpreter or a direct call, and captures the file.
+var runsFile = regexp.MustCompile(`^(?:(?:bash|sh|zsh|pwsh|powershell|source|\.|python[0-9.]*|node|ruby|perl|php|tsx|ts-node)\s+(?:-\S+\s+)*)?(\S+)`)
+
+// outside matches files that a checkout cannot replace: absolute paths, the
+// home folder and the runner's temp folder.
+var outside = regexp.MustCompile(`^["']*(?:/|~|\$\{?(?:HOME|RUNNER_TEMP|RUNNER_TOOL_CACHE)\b|\$\{\{\s*runner\.(?:temp|tool_cache)\b)`)
+
+// executes reports whether a command runs code from the checked out tree.
+func executes(cmd string) bool {
+	if !executesWorkspace.MatchString(cmd) {
+		return false
+	}
+	m := runsFile.FindStringSubmatch(cmd)
+	return m == nil || !outside.MatchString(m[1])
+}
 
 // fetchesPR matches shell commands that check out pull request code.
 var fetchesPR = regexp.MustCompile(`^gh\s+pr\s+checkout\b|^hub\s+pr\s+checkout\b|^git\s+(?:.*\s)?(?:fetch|pull)\s.*(?:refs/)?pull/`)
