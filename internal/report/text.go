@@ -34,6 +34,19 @@ func Clean(s string) string {
 	}, s)
 }
 
+// CleanLines is Clean for text whose line breaks and tabs matter.
+func CleanLines(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r == '\n' || r == '\t' {
+			return r
+		}
+		if Clean(string(r)) == "" {
+			return -1
+		}
+		return r
+	}, s)
+}
+
 type printer struct {
 	w     io.Writer
 	color bool

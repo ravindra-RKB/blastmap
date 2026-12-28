@@ -94,3 +94,22 @@ test('an unknown organization is not opened', async () => {
   expect((await screen.findByRole('alert')).textContent).toContain('do not have access')
   await waitFor(() => expect(calls.every(([u]) => !u.includes('rival'))).toBe(true))
 })
+
+test('approving sends the hash of the change that is on the screen', async () => {
+  window.history.replaceState(null, '', '/acme/fixes')
+  const edit = { kind: 'permissions', file: 'a.yml', line: 4, before: 'contents: write', after: 'contents: read', note: '' }
+  answers['/api/orgs/acme/fixes'] = [200, { enabled: true, repos: ['acme/sdk'], pulls: [] }]
+  answers['/api/orgs/acme/fixes/preview'] = [
+    200,
+    { repo: 'acme/sdk', branch: 'main', base: 'c0ffee0', hash: 'abc123', title: evil, body: evil, edits: [edit], skipped: [], gaps: [], diff: `--- a/a.yml\n+++ b/a.yml\n@@ -4,1 +4,1 @@\n-${evil}\n+x\n` },
+  ]
+  render(<App />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Show the change' }))
+  const approve = await screen.findByRole('button', { name: 'Approve and open pull request' })
+  expect(document.querySelector('img[src="x"]')).toBeNull()
+  expect(screen.getByText(/Removed permissions are inferred/)).toBeTruthy()
+  fireEvent.click(approve)
+  await waitFor(() => expect(calls.filter(([, i]) => i.method === 'POST')).toHaveLength(2))
+  const post = calls.filter(([url, i]) => url === '/api/orgs/acme/fixes' && i.method === 'POST')
+  expect(JSON.parse(String(post[0]?.[1].body))).toEqual({ repo: 'acme/sdk', pin: true, permissions: true, all_actions: false, base: 'c0ffee0', hash: 'abc123' })
+})

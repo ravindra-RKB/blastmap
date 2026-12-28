@@ -2,7 +2,9 @@ package fakegithub
 
 import (
 	"fmt"
+	"html/template"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -229,6 +231,23 @@ func (d *Demo) DemoControls(mux *http.ServeMux) {
 			d.Emit("membership", "removed", &d.Org.Account, nil, nil)
 		}},
 	}
+	// Links in the UI point to pages of GitHub. The fake shows pull requests.
+	page := template.Must(template.New("").Parse(`<!doctype html><html lang="en"><meta charset="utf-8"><title>{{.Title}}</title>
+<body style="font:16px system-ui;max-width:50rem;margin:3rem auto"><p>Fake GitHub, test data</p><h1>{{.Title}} #{{.Number}}</h1>
+<p>{{.Author}} wants to merge {{.HeadRef}} into {{.BaseRef}}</p><pre style="white-space:pre-wrap">{{.Body}}</pre>`))
+	mux.HandleFunc("GET /{owner}/{repo}/pull/{number}", func(w http.ResponseWriter, r *http.Request) {
+		n, _ := strconv.Atoi(r.PathValue("number"))
+		for _, repo := range []*Repo{d.SDK, d.Web, d.Tools, d.Infra, d.Docs} {
+			for _, p := range d.Pulls(repo) {
+				if repo.Name == r.PathValue("repo") && p.Number == n {
+					w.Header().Set("Content-Type", "text/html; charset=utf-8")
+					_ = page.Execute(w, p)
+					return
+				}
+			}
+		}
+		http.NotFound(w, r)
+	})
 	mux.HandleFunc("GET /_demo", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		fmt.Fprint(w, `<!doctype html><html lang="en"><meta charset="utf-8"><title>Demo events</title><body style="font:16px system-ui;max-width:40rem;margin:3rem auto"><h1>Demo events</h1><p>Each button changes the fake org and sends the webhook that GitHub would send.</p>`)

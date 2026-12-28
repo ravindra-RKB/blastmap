@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"blastmap/internal/fakegithub"
 	"blastmap/internal/ghapi"
 )
 
@@ -209,5 +210,56 @@ func TestBinaryDoesNotLinkTestCode(t *testing.T) {
 		if strings.Contains("\n"+strings.ReplaceAll(string(out), "\r", ""), "\n"+bad+"\n") {
 			t.Errorf("the binary links %s", bad)
 		}
+	}
+}
+
+func TestFix(t *testing.T) {
+	d := fakegithub.NewDemo()
+	srv := httptest.NewServer(d)
+	defer srv.Close()
+	t.Setenv("GITHUB_API_URL", srv.URL)
+	t.Setenv("GITHUB_TOKEN", "")
+	t.Setenv("GH_TOKEN", "")
+	dir := t.TempDir()
+	file := filepath.Join(dir, ".github", "workflows", "release.yml")
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	before := strings.ReplaceAll(d.Read(d.SDK, "main", ".github/workflows/release.yml"), "\n", "\r\n")
+	if err := os.WriteFile(file, []byte(before), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	read := func() string {
+		b, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	sha := d.Ref(d.Upstream, "refs/tags/v3.1.0")
+	line := "      - uses: cool-actions/publish-helper@" + sha + " # v3.1.0\r\n"
+
+	code, diff, errs := exec("fix", dir)
+	if code != 0 || !strings.Contains(diff, "\n+"+line) || !strings.Contains(errs, "1 line in 1 file would change") {
+		t.Errorf("%d\n%s\n%s", code, diff, errs)
+	}
+	if read() != before {
+		t.Fatal("the file changed without --write")
+	}
+	if code, _, errs = exec("fix", dir, "--write"); code != 0 {
+		t.Fatal(errs)
+	}
+	if want := strings.Replace(before, "      - uses: cool-actions/publish-helper@v3\r\n", line, 1); read() != want {
+		t.Errorf("got\n%s", read())
+	}
+	if code, diff, errs = exec("fix", dir); code != 0 || diff != "" || !strings.Contains(errs, "nothing to change") {
+		t.Errorf("second run: %d %q %s", code, diff, errs)
+	}
+	// A repo on GitHub is only shown.
+	if code, _, _ = exec("fix", "acme/sdk", "--write"); code != 2 {
+		t.Errorf("--write on GitHub: %d", code)
+	}
+	if code, diff, errs = exec("fix", "acme/sdk"); code != 0 || !strings.Contains(diff, sha) {
+		t.Errorf("%d %s %s", code, diff, errs)
 	}
 }

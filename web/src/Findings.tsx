@@ -6,6 +6,8 @@ import { Conf, PathView, Proof, Sev, Status } from './parts'
 
 const order: Severity[] = ['critical', 'high', 'medium', 'low', 'note']
 
+const fixable = new Set(['unpinned-action', 'secret-exposed-to-unpinned-action', 'excessive-permissions'])
+
 type View = 'open' | 'ignored'
 
 export function Findings() {
@@ -117,6 +119,11 @@ function Detail({ org, f, changed }: { org: string; f: Finding; changed: () => v
           <section>
             <h3>How to fix it</h3>
             <p>{f.help}</p>
+            {f.can_ignore && fixable.has(f.rule) && (
+              <p>
+                <Link to={`/${org}/fixes?repo=${encodeURIComponent(f.repo)}`}>Prepare a fix for {f.repo}</Link>
+              </p>
+            )}
           </section>
         )}
         <section>

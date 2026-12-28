@@ -139,6 +139,34 @@ export interface PlayResult {
   ms: number
 }
 
+export interface FixEdit {
+  kind: 'pin' | 'permissions'
+  file: string
+  line: number
+  before: string
+  after: string
+  note: string
+}
+
+export interface FixPreview {
+  repo: string
+  branch: string
+  base: string
+  hash: string
+  title: string
+  body: string
+  edits: FixEdit[]
+  skipped: { file: string; line: number; what: string; reason: string }[]
+  gaps: Gap[]
+  diff: string
+}
+
+export interface FixList {
+  enabled: boolean
+  repos: string[]
+  pulls: { repo: string; number: number; edits: number; approved_by: string; created_at: string }[]
+}
+
 export class ApiError extends Error {
   readonly status: number
   constructor(status: number, message: string) {

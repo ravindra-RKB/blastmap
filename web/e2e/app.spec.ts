@@ -90,10 +90,30 @@ test('a push that pins the action removes the finding', async ({ page, request }
   await request.post(`${process.env.E2E_GITHUB}/_demo/unpin`)
 })
 
+test('a fix is opened only after the diff was approved', async ({ page, request }) => {
+  await login(page, 'dev-amir')
+  await page.getByRole('button', { name: sdk }).click()
+  await page.getByRole('link', { name: 'Prepare a fix for acme/sdk' }).click()
+  await page.getByRole('button', { name: 'Show the change' }).click()
+  await expect(page.getByLabel('Diff')).toContainText(/\+ {6}- uses: cool-actions\/publish-helper@[0-9a-f]{40} # v3\.1\.0/)
+  const first = `${process.env.E2E_GITHUB}/acme/sdk/pull/`
+  const before = await page.getByText(/approved by/).count()
+  expect(before).toBe(0)
+  await page.getByRole('button', { name: 'Approve and open pull request' }).click()
+  const link = page.getByRole('status').getByRole('link')
+  await expect(link).toHaveText(/acme\/sdk#\d+/)
+  const url = (await link.getAttribute('href')) ?? ''
+  expect(url.startsWith(first)).toBe(true)
+  const text = await (await request.get(url)).text()
+  expect(text).toContain('into main')
+  expect(text).toContain('blastmap/fix-')
+  await expect(page.getByText(/1 line, approved by dev-amir/)).toBeVisible()
+})
+
 test('it works on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 700 })
   await login(page, 'olivia')
-  for (const name of ['Findings', 'Explore', 'Coverage', 'Rule playground']) {
+  for (const name of ['Findings', 'Explore', 'Fixes', 'Coverage', 'Rule playground']) {
     await page.getByRole('link', { name }).click()
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)

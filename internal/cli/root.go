@@ -65,7 +65,7 @@ func Main(args []string, stdout, stderr io.Writer) int {
 	root.SetOut(stdout)
 	root.SetErr(stderr)
 	root.SetArgs(args)
-	root.AddCommand(scanCmd(), rulesCmd(), reachCmd(), whoCmd(), serveCmd(), workerCmd(), migrateCmd())
+	root.AddCommand(scanCmd(), fixCmd(), rulesCmd(), reachCmd(), whoCmd(), serveCmd(), workerCmd(), migrateCmd())
 	switch err := root.ExecuteContext(ctx); {
 	case err == nil:
 		return exitOK

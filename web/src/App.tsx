@@ -2,6 +2,7 @@ import { Suspense, lazy, useCallback, useEffect } from 'react'
 import { BrowserRouter, Link, NavLink, Navigate, Outlet, Route, Routes, useNavigate, useParams } from 'react-router'
 import { ApiError, type Me, ago, api } from './api'
 import { Findings } from './Findings'
+import { Fixes } from './Fixes'
 import { useApi } from './hooks'
 import { GitHubURL, Status } from './parts'
 import { Playground } from './Playground'
@@ -35,6 +36,7 @@ function Session() {
           <Route index element={<Navigate to="findings" replace />} />
           <Route path="findings" element={<Findings />} />
           <Route path="explore" element={<Explore />} />
+          <Route path="fixes" element={<Fixes />} />
           <Route path="repos" element={<Repos />} />
           <Route path="playground" element={<Playground />} />
           <Route path="*" element={<p>There is no such page.</p>} />
@@ -106,6 +108,7 @@ function Top({ me, org }: { me: Me; org?: string }) {
         <nav aria-label="Sections">
           <NavLink to={`/${org}/findings`}>Findings</NavLink>
           <NavLink to={`/${org}/explore`}>Explore</NavLink>
+          <NavLink to={`/${org}/fixes`}>Fixes</NavLink>
           <NavLink to={`/${org}/repos`}>Coverage</NavLink>
           <NavLink to={`/${org}/playground`}>Rule playground</NavLink>
         </nav>

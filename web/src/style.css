@@ -98,6 +98,15 @@ aside .results { max-height: 22rem; }
 .legend::before { content: ''; display: inline-block; width: 1.6rem; margin-right: 0.4rem; vertical-align: middle; border-top: 2px solid var(--edge); }
 .legend.dashed::before { border-top-style: dashed; }
 .code { width: 100%; min-height: 30rem; resize: vertical; tab-size: 4; white-space: pre; overflow: auto; }
+.diff { margin: 0.75rem 0; padding: 0; overflow-x: auto; background: var(--card); border: 1px solid var(--line); border-radius: 10px; white-space: pre; }
+.diff span { display: block; min-width: max-content; padding: 0 0.8rem; }
+.diff .add { background: light-dark(#dff5e3, #12351f); }
+.diff .del { background: light-dark(#fde4e4, #43191d); }
+.diff .hunk { color: var(--muted); background: var(--bg); }
+.diff .file { font-weight: 700; }
+.approve { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin: 1rem 0; }
+details { margin: 0.75rem 0; }
+summary { cursor: pointer; }
 .scroll { overflow-x: auto; margin-top: 0.75rem; }
 table { width: 100%; border-collapse: collapse; background: var(--card); }
 th, td { text-align: left; vertical-align: top; padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--line); }
