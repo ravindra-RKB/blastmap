@@ -1,0 +1,15 @@
+name: ChatOps
+on: issue_comment
+permissions:
+  contents: read
+jobs:
+  test:
+    if: github.event.issue.pull_request && startsWith(github.event.comment.body, '/test')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/pull/${{ github.event.issue.number }}/merge
+      - run: make test
+        env:
+          TOKEN: ${{ secrets.CLOUD_TOKEN }}

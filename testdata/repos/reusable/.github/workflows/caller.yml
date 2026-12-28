@@ -1,0 +1,25 @@
+name: Caller
+on:
+  issues:
+permissions:
+  contents: write
+jobs:
+  call-local:
+    uses: ./.github/workflows/callee.yml
+    with:
+      title: ${{ github.event.issue.title }}
+    secrets:
+      token: ${{ secrets.PROD_TOKEN }}
+  call-remote-tag:
+    uses: other/workflows/.github/workflows/deploy.yml@v1
+    secrets: inherit
+  call-remote-sha:
+    uses: other/workflows/.github/workflows/deploy.yml@0123456789abcdef0123456789abcdef01234567
+  deploy:
+    strategy:
+      matrix:
+        target: [staging, production]
+    environment: ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: ./deploy.sh

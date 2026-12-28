@@ -1,0 +1,42 @@
+name: Safe handling of the same values
+on:
+  issues:
+  issue_comment:
+  pull_request:
+  push:
+permissions:
+  contents: read
+jobs:
+  env-variable:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "$TITLE"
+        env:
+          TITLE: ${{ github.event.issue.title }}
+  comparison-only:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "is bug ${{ contains(github.event.issue.title, 'bug') }}"
+      - run: echo "${{ github.event.comment.body == '/deploy' }}"
+  numbers-and-ids:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "${{ github.event.issue.number }} ${{ github.sha }} ${{ github.actor }}"
+  sandboxed-event:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "${{ github.event.pull_request.title }}"
+  members-only:
+    if: github.event.comment.author_association == 'MEMBER'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "${{ github.event.comment.body }}"
+  not-a-script-input:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v8
+        env:
+          BODY: ${{ github.event.comment.body }}
+        with:
+          script: console.log(process.env.BODY)

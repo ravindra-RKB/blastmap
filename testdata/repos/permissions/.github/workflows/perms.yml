@@ -1,0 +1,40 @@
+name: Permissions
+on: push
+jobs:
+  unused-write:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+      - run: echo hello
+  used-write:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+      - run: git push origin HEAD:gh-pages
+      - run: gh pr comment 1 --body hi
+        env:
+          GH_TOKEN: ${{ github.token }}
+  unknown-action:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: acme/release-tool@v1
+  hidden-script:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+      - run: ./release.sh
+  no-block:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo hello

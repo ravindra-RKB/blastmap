@@ -1,0 +1,7 @@
+{
+  "name": "consumer-app",
+  "private": true,
+  "dependencies": {
+    "@acme/sdk": "^1.0.0"
+  }
+}

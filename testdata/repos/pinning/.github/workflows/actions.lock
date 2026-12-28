@@ -1,0 +1,17 @@
+# Test data in the format written by "gh actions-lock".
+version: 'v0.0.3'
+workflows:
+    '.github/workflows/locked.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'third/by-tag@v1'
+dependencies:
+    'actions/checkout@v7.0.1':
+        ref: 'v7.0.1'
+        commit: 'sha1-3d3c42e5aac5ba805825da76410c181273ba90b1'
+        owner_id: 44036562
+        repo_id: 197814629
+    'third/by-tag@v1':
+        ref: 'v1'
+        commit: 'sha1-0123456789abcdef0123456789abcdef01234567'
+        owner_id: 1
+        repo_id: 2

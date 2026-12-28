@@ -1,0 +1,42 @@
+name: Triage
+on:
+  issues:
+    types: [opened]
+  issue_comment:
+permissions:
+  issues: write
+env:
+  BODY_ALIAS: ${{ github.event.issue.body }}
+jobs:
+  direct:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Print the title
+        run: |
+          echo "new issue"
+          echo "${{ github.event.issue.title }}"
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+  through-env-context:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "${{ env.BODY_ALIAS }}"
+  github-script:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v8
+        with:
+          script: |
+            const body = `${{ github.event.comment.body }}`
+            console.log(body)
+  whole-event:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo '${{ toJSON(github.event) }}'
+  through-composite:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/say
+        with:
+          text: ${{ github.event.issue.title }}

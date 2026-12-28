@@ -1,0 +1,23 @@
+name: PR checks
+on:
+  pull_request_target:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - run: |
+          npm install
+          npm test
+        env:
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+  labels:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/labeler@v6

@@ -1,0 +1,15 @@
+name: CI
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          npm install
+          npm test
+      - run: ./deploy.sh
+        env:
+          AWS_KEY: ${{ secrets.AWS_DEPLOY_KEY }}

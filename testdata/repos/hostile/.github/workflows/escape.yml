@@ -1,0 +1,7 @@
+on: issues
+permissions: {contents: read}
+jobs:
+  "evil\e[2J\u202Ename":
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ${{ github.event.issue.title }}
