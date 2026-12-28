@@ -1,0 +1,162 @@
+package cli
+
+import (
+	"bytes"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"blastmap/internal/ghapi"
+)
+
+var update = flag.Bool("update", false, "rewrite golden files")
+
+func exec(args ...string) (code int, stdout, stderr string) {
+	var out, errs bytes.Buffer
+	code = Main(args, &out, &errs)
+	return code, out.String(), errs.String()
+}
+
+func golden(t *testing.T, name, got string) {
+	t.Helper()
+	p := filepath.Join("testdata", name)
+	if *update {
+		if err := os.MkdirAll("testdata", 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(got), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != string(want) {
+		t.Errorf("%s differs. Run \"go test ./internal/cli -update\" and review the diff.\ngot:\n%s", name, got)
+	}
+}
+
+const repos = "../../testdata/repos/"
+
+func TestGolden(t *testing.T) {
+	old := Version
+	Version = "test"
+	defer func() { Version = old }()
+	tests := []struct {
+		name string
+		code int
+		args []string
+	}{
+		{"cross-repo.txt", 1, []string{"scan", repos + "vulnerable-release", repos + "consumer"}},
+		{"cross-repo.json", 1, []string{"scan", repos + "vulnerable-release", repos + "consumer", "-f", "json"}},
+		{"cross-repo.sarif", 1, []string{"scan", repos + "vulnerable-release", repos + "consumer", "-f", "sarif"}},
+		{"notes.txt", 0, []string{"scan", repos + "safe-pr", "--min-severity", "note", "--repo", "acme/safe-pr"}},
+		{"permissions.txt", 1, []string{"scan", repos + "permissions", "--default-permissions", "write"}},
+		{"hostile.txt", 0, []string{"scan", repos + "hostile", "-v"}},
+		{"rules.txt", 0, []string{"rules"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			code, out, errs := exec(tt.args...)
+			if code != tt.code {
+				t.Errorf("exit code %d, want %d: %s", code, tt.code, errs)
+			}
+			golden(t, tt.name, out)
+		})
+	}
+}
+
+func TestExitCodesAndErrors(t *testing.T) {
+	tests := []struct {
+		name string
+		args []string
+		code int
+		want string // in stderr
+	}{
+		{"never fail", []string{"scan", repos + "pwn-request", "--fail-on", "never"}, 0, ""},
+		{"fail on medium", []string{"scan", repos + "hostile", "--fail-on", "medium"}, 1, ""},
+		{"no target", []string{"scan"}, 2, "requires at least 1 arg"},
+		{"bad target", []string{"scan", "no such thing"}, 2, "not a folder"},
+		{"bad format", []string{"scan", ".", "-f", "xml"}, 2, "unknown format"},
+		{"bad severity", []string{"scan", ".", "--fail-on", "huge"}, 2, "unknown severity"},
+		{"bad permissions", []string{"scan", ".", "--default-permissions", "all"}, 2, "read or write"},
+		{"bad repo", []string{"scan", ".", "--repo", "x"}, 2, "owner/name"},
+		{"no rules", []string{"scan", ".", "--rules", t.TempDir()}, 2, "no .rego files"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			code, _, errs := exec(tt.args...)
+			if code != tt.code || !strings.Contains(errs, tt.want) {
+				t.Errorf("code %d, stderr %q", code, errs)
+			}
+		})
+	}
+}
+
+func TestOutputFile(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "out.json")
+	code, out, errs := exec("scan", repos+"consumer", "-f", "json", "--graph", "-o", p)
+	if code != 0 || out != "" {
+		t.Fatalf("code %d, stdout %q, stderr %q", code, out, errs)
+	}
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v struct {
+		Graph struct{ Nodes, Edges []any }
+	}
+	if err := json.Unmarshal(b, &v); err != nil || len(v.Graph.Nodes) == 0 || len(v.Graph.Edges) == 0 {
+		t.Errorf("no graph in output: %v", err)
+	}
+}
+
+// A GitHub target against a local fake server.
+func TestScanGitHub(t *testing.T) {
+	const sha = "0123456789abcdef0123456789abcdef01234567"
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /repos/acme/api/commits/main", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer test-token" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		fmt.Fprint(w, sha)
+	})
+	mux.HandleFunc("GET /repos/acme/api/git/trees/"+sha, func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(ghapi.Tree{Entries: []ghapi.TreeEntry{{Path: ".github/workflows/w.yml", Type: "blob", SHA: "b"}}})
+	})
+	mux.HandleFunc("GET /repos/acme/api/git/blobs/b", func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, "on: push\njobs:\n  a:\n    runs-on: x\n    steps:\n      - uses: x/outer@0123456789abcdef0123456789abcdef01234567\n      - run: echo ${{ secrets.S }}\n")
+	})
+	mux.HandleFunc("GET /repos/x/outer/contents/action.yml", func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, "runs:\n  using: composite\n  steps:\n    - uses: y/inner@main\n")
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	t.Setenv("GITHUB_API_URL", srv.URL)
+	t.Setenv("GITHUB_TOKEN", "test-token")
+	code, out, errs := exec("scan", "acme/api@main", "--fail-on", "never")
+	if code != 0 {
+		t.Fatalf("code %d: %s", code, errs)
+	}
+	if strings.Contains(out+errs, "test-token") {
+		t.Error("the token was printed")
+	}
+	// The outer action is pinned, but it calls an unpinned one.
+	for _, want := range []string{"acme/api @ 0123456", "y/inner@main runs in a job that receives S", "receives S", "is called by x/outer@0123456789abcdef0123456789abcdef01234567 and runs in w.yml / a"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+	code, _, errs = exec("scan", "acme/none")
+	if code != 2 || !strings.Contains(errs, "not found") {
+		t.Errorf("missing repository: code %d, %s", code, errs)
+	}
+}

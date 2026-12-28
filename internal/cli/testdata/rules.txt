@@ -1,0 +1,15 @@
+excessive-permissions
+  Job token has more permissions than its steps need
+  fix: Remove the scope, or set it only on the job that needs it.
+script-injection
+  Untrusted text is pasted into a script
+  fix: Pass the value through an environment variable and use "$NAME" in the script.
+secret-exposed-to-unpinned-action
+  Secret is exposed to an unpinned third-party action
+  fix: Pin the action to a commit, or move it to a job that does not use the secret.
+unpinned-action
+  Third-party action is not pinned to a commit
+  fix: Pin the action to a full commit SHA with the version in a comment, or lock the workflow with "gh actions-lock".
+untrusted-checkout
+  Pull request code runs with the repository's privileges
+  fix: Use the pull_request event, or split the workflow so that the privileged part never runs code from the pull request.

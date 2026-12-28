@@ -1,0 +1,30 @@
+local/vulnerable-release  1 workflows, 1 jobs, 4 steps
+local/consumer  1 workflows, 1 jobs, 3 steps
+
+HIGH 48  secret-exposed-to-unpinned-action  local/vulnerable-release .github/workflows/release.yml:12  [inferred]
+  some/action@v3 runs in a job that receives NPM_TOKEN
+
+    some/action@v3
+      -> runs in release.yml / publish  .github/workflows/release.yml:12
+      -> receives NPM_TOKEN  .github/workflows/release.yml:16
+      -> publishes (npm publish) @acme/sdk  .github/workflows/release.yml:14  inferred
+         because the step that runs "npm publish" uses NPM_TOKEN; GitHub does not show what the token can do
+      -> is a dependency of local/consumer  local/consumer package.json:5
+      -> has its dependencies installed (npm install) by ci.yml / test  local/consumer .github/workflows/ci.yml:11
+      -> receives AWS_DEPLOY_KEY  local/consumer .github/workflows/ci.yml:15
+    also reaches:
+      repo local/vulnerable-release: can change code, tags and releases with the job token
+
+  score 48 = ease 3 x sensitivity 5 x 4 x 0.8
+    ease 3 of 5: the attacker first has to take over the upstream project or its tag
+    sensitivity 5 of 5: @acme/sdk: can publish a new version
+    confidence x0.8: at least one step is inferred: the step that runs "npm publish" uses NPM_TOKEN; GitHub does not show what the token can do
+  fix: Pin the action to a commit, or move it to a job that does not use the secret.
+  id: 95767b7c990aa731
+
+Summary: 0 critical, 1 high, 0 medium, 0 low, 0 note
+1 unpinned-action finding is about a step that is already listed above.
+
+Not analyzed (2):
+  local/vulnerable-release: definitions of remote actions were not opened, so actions that they call were not checked; use --follow-actions to fetch them
+  local/consumer: definitions of remote actions were not opened, so actions that they call were not checked; use --follow-actions to fetch them

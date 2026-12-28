@@ -1,0 +1,407 @@
+{
+  "schema": 1,
+  "version": "test",
+  "repos": [
+    {
+      "name": "local/vulnerable-release",
+      "stats": {
+        "workflows": 1,
+        "jobs": 1,
+        "steps": 4,
+        "local_actions": 0,
+        "manifests": 1
+      }
+    },
+    {
+      "name": "local/consumer",
+      "stats": {
+        "workflows": 1,
+        "jobs": 1,
+        "steps": 3,
+        "local_actions": 0,
+        "manifests": 1
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "95767b7c990aa731",
+      "rule": "secret-exposed-to-unpinned-action",
+      "title": "Secret is exposed to an unpinned third-party action",
+      "help": "Pin the action to a commit, or move it to a job that does not use the secret.",
+      "severity": "high",
+      "confidence": "inferred",
+      "message": "some/action@v3 runs in a job that receives NPM_TOKEN",
+      "repo": "local/vulnerable-release",
+      "evidence": [
+        {
+          "repo": "local/vulnerable-release",
+          "file": ".github/workflows/release.yml",
+          "line": 12
+        }
+      ],
+      "entry": {
+        "key": "action:some/action@v3",
+        "kind": "action",
+        "name": "some/action@v3"
+      },
+      "score": {
+        "total": 48,
+        "ease": 3,
+        "sensitivity": 5,
+        "confidence_factor": 0.8,
+        "why": [
+          "ease 3 of 5: the attacker first has to take over the upstream project or its tag",
+          "sensitivity 5 of 5: @acme/sdk: can publish a new version",
+          "confidence x0.8: at least one step is inferred: the step that runs \"npm publish\" uses NPM_TOKEN; GitHub does not show what the token can do"
+        ]
+      },
+      "path": [
+        {
+          "to": {
+            "key": "job:local/vulnerable-release/.github/workflows/release.yml#publish",
+            "kind": "job",
+            "name": "release.yml / publish"
+          },
+          "how": "runs in",
+          "confidence": "confirmed",
+          "evidence": [
+            {
+              "repo": "local/vulnerable-release",
+              "file": ".github/workflows/release.yml",
+              "line": 12
+            }
+          ]
+        },
+        {
+          "to": {
+            "key": "secret:repo:local/vulnerable-release/NPM_TOKEN",
+            "kind": "secret",
+            "name": "NPM_TOKEN"
+          },
+          "how": "receives",
+          "confidence": "confirmed",
+          "evidence": [
+            {
+              "repo": "local/vulnerable-release",
+              "file": ".github/workflows/release.yml",
+              "line": 16
+            }
+          ]
+        },
+        {
+          "to": {
+            "key": "package:npm/@acme/sdk",
+            "kind": "package",
+            "name": "@acme/sdk"
+          },
+          "how": "publishes (npm publish)",
+          "confidence": "inferred",
+          "reason": "the step that runs \"npm publish\" uses NPM_TOKEN; GitHub does not show what the token can do",
+          "evidence": [
+            {
+              "repo": "local/vulnerable-release",
+              "file": ".github/workflows/release.yml",
+              "line": 14
+            }
+          ]
+        },
+        {
+          "to": {
+            "key": "repo:local/consumer",
+            "kind": "repo",
+            "name": "local/consumer"
+          },
+          "how": "is a dependency of",
+          "confidence": "confirmed",
+          "evidence": [
+            {
+              "repo": "local/consumer",
+              "file": "package.json",
+              "line": 5
+            }
+          ]
+        },
+        {
+          "to": {
+            "key": "job:local/consumer/.github/workflows/ci.yml#test",
+            "kind": "job",
+            "name": "ci.yml / test"
+          },
+          "how": "has its dependencies installed (npm install) by",
+          "confidence": "confirmed",
+          "evidence": [
+            {
+              "repo": "local/consumer",
+              "file": ".github/workflows/ci.yml",
+              "line": 11
+            }
+          ]
+        },
+        {
+          "to": {
+            "key": "secret:repo:local/consumer/AWS_DEPLOY_KEY",
+            "kind": "secret",
+            "name": "AWS_DEPLOY_KEY"
+          },
+          "how": "receives",
+          "confidence": "confirmed",
+          "evidence": [
+            {
+              "repo": "local/consumer",
+              "file": ".github/workflows/ci.yml",
+              "line": 15
+            }
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "key": "package:npm/@acme/sdk",
+          "kind": "package",
+          "name": "@acme/sdk",
+          "level": "control",
+          "detail": "can publish a new version",
+          "sensitivity": 5,
+          "confidence": "inferred",
+          "distance": 3
+        },
+        {
+          "key": "repo:local/vulnerable-release",
+          "kind": "repo",
+          "name": "local/vulnerable-release",
+          "level": "write",
+          "detail": "can change code, tags and releases with the job token",
+          "sensitivity": 4,
+          "confidence": "confirmed",
+          "distance": 2
+        },
+        {
+          "key": "secret:repo:local/vulnerable-release/NPM_TOKEN",
+          "kind": "secret",
+          "name": "NPM_TOKEN",
+          "level": "read",
+          "detail": "can read the secret",
+          "sensitivity": 4,
+          "confidence": "confirmed",
+          "distance": 2
+        },
+        {
+          "key": "repo:local/consumer",
+          "kind": "repo",
+          "name": "local/consumer",
+          "level": "poisoned",
+          "detail": "installs a package that the attacker controls",
+          "sensitivity": 4,
+          "confidence": "inferred",
+          "distance": 4
+        },
+        {
+          "key": "secret:repo:local/consumer/AWS_DEPLOY_KEY",
+          "kind": "secret",
+          "name": "AWS_DEPLOY_KEY",
+          "level": "read",
+          "detail": "can read the secret",
+          "sensitivity": 4,
+          "confidence": "inferred",
+          "distance": 6
+        }
+      ]
+    },
+    {
+      "id": "5244d21dc1182c7a",
+      "rule": "unpinned-action",
+      "title": "Third-party action is not pinned to a commit",
+      "help": "Pin the action to a full commit SHA with the version in a comment, or lock the workflow with \"gh actions-lock\".",
+      "severity": "high",
+      "confidence": "inferred",
+      "message": "some/action@v3 can change without a change in this repository",
+      "repo": "local/vulnerable-release",
+      "evidence": [
+        {
+          "repo": "local/vulnerable-release",
+          "file": ".github/workflows/release.yml",
+          "line": 12
+        }
+      ],
+      "entry": {
+        "key": "action:some/action@v3",
+        "kind": "action",
+        "name": "some/action@v3"
+      },
+      "score": {
+        "total": 48,
+        "ease": 3,
+        "sensitivity": 5,
+        "confidence_factor": 0.8,
+        "why": [
+          "ease 3 of 5: the attacker first has to take over the upstream project or its tag",
+          "sensitivity 5 of 5: @acme/sdk: can publish a new version",
+          "confidence x0.8: at least one step is inferred: the step that runs \"npm publish\" uses NPM_TOKEN; GitHub does not show what the token can do"
+        ]
+      },
+      "path": [
+        {
+          "to": {
+            "key": "job:local/vulnerable-release/.github/workflows/release.yml#publish",
+            "kind": "job",
+            "name": "release.yml / publish"
+          },
+          "how": "runs in",
+          "confidence": "confirmed",
+          "evidence": [
+            {
+              "repo": "local/vulnerable-release",
+              "file": ".github/workflows/release.yml",
+              "line": 12
+            }
+          ]
+        },
+        {
+          "to": {
+            "key": "secret:repo:local/vulnerable-release/NPM_TOKEN",
+            "kind": "secret",
+            "name": "NPM_TOKEN"
+          },
+          "how": "receives",
+          "confidence": "confirmed",
+          "evidence": [
+            {
+              "repo": "local/vulnerable-release",
+              "file": ".github/workflows/release.yml",
+              "line": 16
+            }
+          ]
+        },
+        {
+          "to": {
+            "key": "package:npm/@acme/sdk",
+            "kind": "package",
+            "name": "@acme/sdk"
+          },
+          "how": "publishes (npm publish)",
+          "confidence": "inferred",
+          "reason": "the step that runs \"npm publish\" uses NPM_TOKEN; GitHub does not show what the token can do",
+          "evidence": [
+            {
+              "repo": "local/vulnerable-release",
+              "file": ".github/workflows/release.yml",
+              "line": 14
+            }
+          ]
+        },
+        {
+          "to": {
+            "key": "repo:local/consumer",
+            "kind": "repo",
+            "name": "local/consumer"
+          },
+          "how": "is a dependency of",
+          "confidence": "confirmed",
+          "evidence": [
+            {
+              "repo": "local/consumer",
+              "file": "package.json",
+              "line": 5
+            }
+          ]
+        },
+        {
+          "to": {
+            "key": "job:local/consumer/.github/workflows/ci.yml#test",
+            "kind": "job",
+            "name": "ci.yml / test"
+          },
+          "how": "has its dependencies installed (npm install) by",
+          "confidence": "confirmed",
+          "evidence": [
+            {
+              "repo": "local/consumer",
+              "file": ".github/workflows/ci.yml",
+              "line": 11
+            }
+          ]
+        },
+        {
+          "to": {
+            "key": "secret:repo:local/consumer/AWS_DEPLOY_KEY",
+            "kind": "secret",
+            "name": "AWS_DEPLOY_KEY"
+          },
+          "how": "receives",
+          "confidence": "confirmed",
+          "evidence": [
+            {
+              "repo": "local/consumer",
+              "file": ".github/workflows/ci.yml",
+              "line": 15
+            }
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "key": "package:npm/@acme/sdk",
+          "kind": "package",
+          "name": "@acme/sdk",
+          "level": "control",
+          "detail": "can publish a new version",
+          "sensitivity": 5,
+          "confidence": "inferred",
+          "distance": 3
+        },
+        {
+          "key": "repo:local/vulnerable-release",
+          "kind": "repo",
+          "name": "local/vulnerable-release",
+          "level": "write",
+          "detail": "can change code, tags and releases with the job token",
+          "sensitivity": 4,
+          "confidence": "confirmed",
+          "distance": 2
+        },
+        {
+          "key": "secret:repo:local/vulnerable-release/NPM_TOKEN",
+          "kind": "secret",
+          "name": "NPM_TOKEN",
+          "level": "read",
+          "detail": "can read the secret",
+          "sensitivity": 4,
+          "confidence": "confirmed",
+          "distance": 2
+        },
+        {
+          "key": "repo:local/consumer",
+          "kind": "repo",
+          "name": "local/consumer",
+          "level": "poisoned",
+          "detail": "installs a package that the attacker controls",
+          "sensitivity": 4,
+          "confidence": "inferred",
+          "distance": 4
+        },
+        {
+          "key": "secret:repo:local/consumer/AWS_DEPLOY_KEY",
+          "kind": "secret",
+          "name": "AWS_DEPLOY_KEY",
+          "level": "read",
+          "detail": "can read the secret",
+          "sensitivity": 4,
+          "confidence": "inferred",
+          "distance": 6
+        }
+      ],
+      "covered_by": "95767b7c990aa731"
+    }
+  ],
+  "not_analyzed": [
+    {
+      "repo": "local/vulnerable-release",
+      "message": "definitions of remote actions were not opened, so actions that they call were not checked; use --follow-actions to fetch them"
+    },
+    {
+      "repo": "local/consumer",
+      "message": "definitions of remote actions were not opened, so actions that they call were not checked; use --follow-actions to fetch them"
+    }
+  ]
+}

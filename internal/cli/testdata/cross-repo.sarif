@@ -1,0 +1,264 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "BlastMap",
+          "version": "test",
+          "rules": [
+            {
+              "id": "excessive-permissions",
+              "name": "excessive-permissions",
+              "shortDescription": {
+                "text": "Job token has more permissions than its steps need"
+              },
+              "fullDescription": {
+                "text": "A write scope is granted that no recognized step uses. The rule compares the\npermissions block with a table of what well-known actions and gh commands\nneed. It stays silent when any step is unknown."
+              },
+              "help": {
+                "text": "Remove the scope, or set it only on the job that needs it."
+              },
+              "properties": {
+                "security-severity": "0.0",
+                "tags": [
+                  "security"
+                ]
+              }
+            },
+            {
+              "id": "script-injection",
+              "name": "script-injection",
+              "shortDescription": {
+                "text": "Untrusted text is pasted into a script"
+              },
+              "fullDescription": {
+                "text": "GitHub replaces the expression before the shell starts, so text such as a\npull request title becomes part of the program."
+              },
+              "help": {
+                "text": "Pass the value through an environment variable and use \"$NAME\" in the script."
+              },
+              "properties": {
+                "security-severity": "0.0",
+                "tags": [
+                  "security"
+                ]
+              }
+            },
+            {
+              "id": "secret-exposed-to-unpinned-action",
+              "name": "secret-exposed-to-unpinned-action",
+              "shortDescription": {
+                "text": "Secret is exposed to an unpinned third-party action"
+              },
+              "fullDescription": {
+                "text": "A job that receives a secret also runs a third-party action by tag or\nbranch. Every step of a job runs on the same machine as the secret, so the\naction can read it even if the secret is not passed to it."
+              },
+              "help": {
+                "text": "Pin the action to a commit, or move it to a job that does not use the secret."
+              },
+              "properties": {
+                "security-severity": "4.8",
+                "tags": [
+                  "security"
+                ]
+              }
+            },
+            {
+              "id": "unpinned-action",
+              "name": "unpinned-action",
+              "shortDescription": {
+                "text": "Third-party action is not pinned to a commit"
+              },
+              "fullDescription": {
+                "text": "The action is referenced by a tag or branch, and the workflow is not covered\nby actions.lock. Whoever can move that tag runs code in this job."
+              },
+              "help": {
+                "text": "Pin the action to a full commit SHA with the version in a comment, or lock the workflow with \"gh actions-lock\"."
+              },
+              "properties": {
+                "security-severity": "4.8",
+                "tags": [
+                  "security"
+                ]
+              }
+            },
+            {
+              "id": "untrusted-checkout",
+              "name": "untrusted-checkout",
+              "shortDescription": {
+                "text": "Pull request code runs with the repository's privileges"
+              },
+              "fullDescription": {
+                "text": "The workflow starts on an event that any GitHub user can cause and that has\naccess to secrets. It checks out code from the pull request and then runs it."
+              },
+              "help": {
+                "text": "Use the pull_request event, or split the workflow so that the privileged part never runs code from the pull request."
+              },
+              "properties": {
+                "security-severity": "0.0",
+                "tags": [
+                  "security"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "secret-exposed-to-unpinned-action",
+          "ruleIndex": 2,
+          "level": "error",
+          "message": {
+            "text": "some/action@v3 runs in a job that receives NPM_TOKEN [inferred, score 48]"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": ".github/workflows/release.yml"
+                },
+                "region": {
+                  "startLine": 12
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "blastmap/v1": "95767b7c990aa731"
+          },
+          "codeFlows": [
+            {
+              "threadFlows": [
+                {
+                  "locations": [
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": ".github/workflows/release.yml"
+                          },
+                          "region": {
+                            "startLine": 12
+                          }
+                        },
+                        "message": {
+                          "text": "runs in release.yml / publish (confirmed)"
+                        }
+                      }
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": ".github/workflows/release.yml"
+                          },
+                          "region": {
+                            "startLine": 16
+                          }
+                        },
+                        "message": {
+                          "text": "receives NPM_TOKEN (confirmed)"
+                        }
+                      }
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": ".github/workflows/release.yml"
+                          },
+                          "region": {
+                            "startLine": 14
+                          }
+                        },
+                        "message": {
+                          "text": "publishes (npm publish) @acme/sdk (inferred)"
+                        }
+                      }
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "package.json"
+                          },
+                          "region": {
+                            "startLine": 5
+                          }
+                        },
+                        "message": {
+                          "text": "is a dependency of local/consumer (confirmed)"
+                        }
+                      }
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": ".github/workflows/ci.yml"
+                          },
+                          "region": {
+                            "startLine": 11
+                          }
+                        },
+                        "message": {
+                          "text": "has its dependencies installed (npm install) by ci.yml / test (confirmed)"
+                        }
+                      }
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": ".github/workflows/ci.yml"
+                          },
+                          "region": {
+                            "startLine": 15
+                          }
+                        },
+                        "message": {
+                          "text": "receives AWS_DEPLOY_KEY (confirmed)"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "properties": {
+            "confidence": "inferred",
+            "score": 48,
+            "why": [
+              "ease 3 of 5: the attacker first has to take over the upstream project or its tag",
+              "sensitivity 5 of 5: @acme/sdk: can publish a new version",
+              "confidence x0.8: at least one step is inferred: the step that runs \"npm publish\" uses NPM_TOKEN; GitHub does not show what the token can do"
+            ]
+          }
+        }
+      ],
+      "invocations": [
+        {
+          "executionSuccessful": true,
+          "toolExecutionNotifications": [
+            {
+              "level": "note",
+              "message": {
+                "text": "not analyzed: definitions of remote actions were not opened, so actions that they call were not checked; use --follow-actions to fetch them"
+              }
+            },
+            {
+              "level": "note",
+              "message": {
+                "text": "not analyzed: definitions of remote actions were not opened, so actions that they call were not checked; use --follow-actions to fetch them"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

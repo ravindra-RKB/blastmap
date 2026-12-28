@@ -1,0 +1,24 @@
+local/hostile  2 workflows, 2 jobs, 1 steps
+
+MEDIUM 20  script-injection  .github/workflows/escape.yml:7  [confirmed]
+  github.event.issue.title is written by an outside user and becomes part of a script
+
+    anyone with a GitHub account
+      -> runs code through issues in escape.yml / evil[2Jname  .github/workflows/escape.yml:7
+
+  score 20 = ease 5 x sensitivity 1 x 4 x 1.0
+    ease 5 of 5: any GitHub user can start it
+    sensitivity 1 of 5: nothing valuable was found behind this job, so only the runner is exposed
+    confidence x1.0: every step is confirmed by a file
+  fix: Pass the value through an environment variable and use "$NAME" in the script.
+  id: c7cc0c35ca825ea7
+
+Summary: 0 critical, 0 high, 1 medium, 0 low, 0 note
+
+Not analyzed (6):
+  local/hostile: 1 job has no permissions block, so the token scope depends on a repository setting (for example .github/workflows/broken.yml:3 "a"). Use --default-permissions to say what it is
+  .github/workflows/bomb.yml: workflow was not analyzed: file has too many YAML nodes after resolving aliases
+  .github/workflows/broken.yml:3: job "a" has no steps and no uses
+  .github/workflows/broken.yml:4: steps of job "a" is not a list
+  .github/workflows/broken.yml:5: job "b" is not a mapping
+  .github/workflows/syntax.yml: workflow was not analyzed: yaml: line 4: did not find expected node content

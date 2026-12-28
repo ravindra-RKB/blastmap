@@ -1,0 +1,26 @@
+acme/safe-pr  2 workflows, 8 jobs, 17 steps
+
+NOTE  untrusted-checkout  .github/workflows/target.yml:19  [confirmed]
+  pull_request_target fetches pull request code (ref: ${{ github.event.pull_request.head.sha }}): actions/checkout v7 and later refuses fork code for this event
+  id: ae7bf08cef50fc01
+
+NOTE  untrusted-checkout  .github/workflows/target.yml:26  [inferred]
+  pull_request_target fetches pull request code (ref: ${{ github.event.pull_request.head.sha }}): no step was seen to run it
+  id: 3781b83e8e49ce1d
+
+NOTE  untrusted-checkout  .github/workflows/target.yml:34  [confirmed]
+  pull_request_target fetches pull request code (ref: ${{ github.event.pull_request.head.sha }}): a condition only allows branches of this repository, not forks
+  id: 3f8a8d6307007fdc
+
+NOTE  untrusted-checkout  .github/workflows/target.yml:42  [confirmed]
+  pull_request_target fetches pull request code (ref: ${{ github.event.pull_request.head.sha }}): a condition only allows members or collaborators
+  id: 14a174b1d2a03c50
+
+NOTE  untrusted-checkout  .github/workflows/target.yml:50  [inferred]
+  pull_request_target fetches pull request code (ref: ${{ github.event.pull_request.head.sha }}): no step was seen to run it
+  id: 1a219f3ea40c5865
+
+Summary: 0 critical, 0 high, 0 medium, 0 low, 5 note
+
+Not analyzed (1):
+  acme/safe-pr: definitions of remote actions were not opened, so actions that they call were not checked; use --follow-actions to fetch them

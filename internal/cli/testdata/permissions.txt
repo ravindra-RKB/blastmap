@@ -1,0 +1,42 @@
+local/permissions  1 workflows, 5 jobs, 9 steps
+
+HIGH 48  unpinned-action  .github/workflows/perms.yml:28  [confirmed]
+  acme/release-tool@v1 can change without a change in this repository
+
+    acme/release-tool@v1
+      -> runs in perms.yml / unknown-action  .github/workflows/perms.yml:28
+      -> job token has contents: write on local/permissions  .github/workflows/perms.yml:26
+
+  score 48 = ease 3 x sensitivity 4 x 4 x 1.0
+    ease 3 of 5: the attacker first has to take over the upstream project or its tag
+    sensitivity 4 of 5: local/permissions: can change code, tags and releases with the job token
+    confidence x1.0: every step is confirmed by a file
+  fix: Pin the action to a full commit SHA with the version in a comment, or lock the workflow with "gh actions-lock".
+  id: a6558f1beecde416
+
+LOW 13  excessive-permissions  .github/workflows/perms.yml:6  [inferred]
+  write access to contents, issues is granted, but no step appears to use it
+  based on a table of what known actions and commands need
+
+  score 13 = ease 1 x sensitivity 4 x 4 x 0.8
+    ease 1 of 5: only useful to an attacker who already runs code in the job
+    sensitivity 4 of 5: contents: write
+    confidence x0.8: inferred
+  fix: Remove the scope, or set it only on the job that needs it.
+  id: e71fdbdb9eba2d6b
+
+LOW 6  excessive-permissions  .github/workflows/perms.yml:31  [inferred]
+  write access to issues is granted, but no step appears to use it
+  based on a table of what known actions and commands need
+
+  score 6 = ease 1 x sensitivity 2 x 4 x 0.8
+    ease 1 of 5: only useful to an attacker who already runs code in the job
+    sensitivity 2 of 5: issues: write
+    confidence x0.8: inferred
+  fix: Remove the scope, or set it only on the job that needs it.
+  id: c17d73f39e50d34c
+
+Summary: 0 critical, 1 high, 0 medium, 2 low, 0 note
+
+Not analyzed (1):
+  local/permissions: definitions of remote actions were not opened, so actions that they call were not checked; use --follow-actions to fetch them
