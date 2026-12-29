@@ -79,5 +79,5 @@ repos that you tuned with gives a beautiful and useless number.
 
 ## 12. What I would say is weak
 
-The idea is a combination and not an invention, and a larger tool could add it. The organization part has run only against a
-fake GitHub so far. Branch protection and cloud roles are missing, so some paths are too pessimistic and others end too early.
+The idea is a combination and not an invention, and a larger tool could add it. The organization part has met the
+real GitHub only in a small test organization with 8 repos. Branch protection and cloud roles are missing, so some paths are too pessimistic and others end too early.
