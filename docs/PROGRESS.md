@@ -12,9 +12,9 @@ A new session should read this file first, then DESIGN.md and DECISIONS.md.
 | 3 Web UI | done, tested against the fake GitHub only |
 | 4 Fix PRs | done, tested against the fake GitHub only |
 | 5 npm diff | done, tested with real public packages and made-up hostile archives |
-| 6 Review queue | done, tested against the fake GitHub; the CLI part also on public repos |
-| Docs, CI, release files | not started |
-| Final review and clean rerun | not started |
+| 6 Review queue | done, tested against the fake GitHub only |
+| Docs, CI, release files | done; CI and release were checked locally, never on GitHub |
+| Final review and clean rerun | in progress |
 
 ## How to work on it
 

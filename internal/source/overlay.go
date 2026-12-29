@@ -46,7 +46,7 @@ func (r *Remote) Overlay(ctx context.Context, base *Files, commit string, change
 		}
 		data, err := r.read(ctx, base.Repo, commit, ghapi.TreeEntry{Path: c.Name, SHA: c.SHA}, limit)
 		switch {
-		case err != nil && isFatal(ctx, err):
+		case err != nil && r.temporary(ctx, err):
 			return nil, nil, err
 		case err != nil:
 			out.gap(c.Name, "could not be downloaded: "+err.Error())

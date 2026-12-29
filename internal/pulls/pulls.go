@@ -239,7 +239,8 @@ func Analyze(ctx context.Context, rem *source.Remote, base *source.Files, in ana
 	for _, g := range before.Gaps {
 		known[g.File+"\x00"+g.Message] = true
 	}
-	for _, g := range after.Gaps {
+	unread := slices.DeleteFunc(slices.Clone(after.Unread), func(x string) bool { return slices.Contains(before.Unread, x) })
+	for _, g := range slices.Concat(after.Gaps, analyze.UnreadGap("", unread)) {
 		if !known[g.File+"\x00"+g.Message] {
 			p.Gaps = append(p.Gaps, g)
 		}

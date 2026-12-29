@@ -5,6 +5,7 @@
 package analyze
 
 import (
+	"fmt"
 	"strings"
 
 	"blastmap/internal/graph"
@@ -61,9 +62,23 @@ type Result struct {
 	Graph *graph.Graph
 	Gaps  []Gap
 	Stats Stats
+	// Unread lists remote actions whose definition was asked for and not found.
+	Unread []string
 }
 
 // Key helpers. Owner and repository names are case-insensitive on GitHub.
+
+// UnreadGap says which definitions of remote actions are missing.
+func UnreadGap(repo string, actions []string) []Gap {
+	if len(actions) == 0 {
+		return nil
+	}
+	names := strings.Join(actions[:min(len(actions), 5)], ", ")
+	if len(actions) > 5 {
+		names += fmt.Sprintf(" and %d more", len(actions)-5)
+	}
+	return []Gap{{Repo: repo, Message: "the definitions of these actions could not be read, so actions that they call were not checked: " + names}}
+}
 
 // RepoKey returns the node key of a repository.
 func RepoKey(repo string) string { return "repo:" + strings.ToLower(repo) }

@@ -122,7 +122,8 @@ func (s *Syncer) Pull(ctx context.Context, org, githubID int64, number int) erro
 	}
 	rem := s.remote(*o.InstallationID, c)
 	base := &source.Files{Repo: repo.Name}
-	in := analyze.Input{Actions: rem.Action(ctx)}
+	actions, failed := rem.Actions(ctx)
+	in := analyze.Input{Actions: actions}
 	set := &settings{org: o, repo: repo.Name}
 	if pulls.Matters(files) {
 		if baseSHA != "" {
@@ -136,7 +137,7 @@ func (s *Syncer) Pull(ctx context.Context, org, githubID int64, number int) erro
 		in.Secrets = set.lookup
 	}
 	change, err := pulls.Analyze(ctx, rem, base, in, info, files, set.addTo)
-	if err != nil {
+	if err := errors.Join(err, failed()); err != nil {
 		return err
 	}
 	rows, err := s.Store.PullState(ctx, db.PullStateParams{OrgID: org, RepoID: repo.ID})

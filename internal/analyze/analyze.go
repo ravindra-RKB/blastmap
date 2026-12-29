@@ -31,6 +31,7 @@ type analyzer struct {
 	lockCache   map[string]map[string][]string
 	seenGap     map[string]bool
 	noPerms     []string // jobs without a permissions block
+	unread      []string // remote actions whose definition was not available
 }
 
 // caller is a job in this repository that calls a reusable workflow.
@@ -65,6 +66,7 @@ func Repo(in Input) *Result {
 		}
 		return x.Line < y.Line
 	})
+	a.res.Unread = a.unread
 	return a.res
 }
 
@@ -482,7 +484,11 @@ func (a *analyzer) nested(w *workflow.Workflow, jk string, outer uses, s *flatSt
 		return
 	}
 	act, ok := a.in.Actions(outer.owner, outer.repo, outer.path, outer.ref)
-	if !ok || act == nil || act.Using != "composite" {
+	if !ok || act == nil {
+		a.unread = appendNew(a.unread, strings.TrimPrefix(outer.key(), "action:"))
+		return
+	}
+	if act.Using != "composite" {
 		return
 	}
 	from := graph.Evidence{Repo: outer.owner + "/" + outer.repo, File: act.Path}

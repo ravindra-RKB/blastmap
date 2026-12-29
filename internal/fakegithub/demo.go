@@ -34,6 +34,14 @@ func NewDemo() *Demo {
 	s.Branch(d.Upstream, "refs/tags/v3", "main")
 	s.Branch(d.Upstream, "refs/tags/v3.1.0", "main")
 
+	checkout := s.AddRepo("actions", "checkout", false, map[string]string{
+		"action.yml": "name: Checkout\ndescription: Test data\nruns:\n  using: node24\n  main: dist/index.js\n",
+	})
+	s.Branch(checkout, "refs/tags/"+pinned, "main")
+	s.AddRepo("random-dev", "slack-notify", false, map[string]string{
+		"action.yml": "name: Slack notify\ndescription: Test data\nruns:\n  using: node24\n  main: index.js\n",
+	})
+
 	d.Org = s.AddOrg("acme", []string{"olivia"}, []string{"dev-amir", "dev-bea", "intern-kit"})
 	d.Org.Secrets = map[string][]string{"SLACK_TOKEN": nil, "DEPLOY_KEY": {"infra"}}
 

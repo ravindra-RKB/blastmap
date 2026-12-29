@@ -413,3 +413,47 @@ func TestCleanReposHaveNoGaps(t *testing.T) {
 		t.Errorf("gaps %s, file %q", r.Gaps, r.IgnoreFile)
 	}
 }
+
+// An outage of GitHub must not make facts disappear, and an action that cannot
+// be opened must be named.
+func TestActionsThatCannotBeRead(t *testing.T) {
+	t.Parallel()
+	e := setup(t, readOnly)
+	inner := "runs:\n  using: composite\n  steps:\n    - uses: someone/inner@main\n"
+	e.gh.Commit(e.gh.Upstream, "main", "Call another action", "cool-dev", map[string]string{"action.yml": inner})
+	e.gh.Branch(e.gh.Upstream, "refs/tags/v3", "main")
+	e.full()
+	sdk := func() db.Repo {
+		r, err := e.st.RepoByGithubID(context.Background(), db.RepoByGithubIDParams{OrgID: e.org().ID, GithubID: e.gh.SDK.ID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	const key = "action:someone/inner@main"
+	if e.graph().Node(key) == nil || !strings.Contains(string(sdk().Gaps), "could not be read, so actions that they call were not checked: someone/inner@main") {
+		t.Fatalf("node %v, gaps %s", e.graph().Node(key), sdk().Gaps)
+	}
+
+	// Every attempt of the client fails, so the first run of the job fails too.
+	e.gh.Fail(fakegithub.Failure{Path: "/cool-actions/publish-helper/contents/", Status: 502, Times: 6})
+	if err := e.sync.Repo(context.Background(), e.org().ID, e.gh.SDK.ID); err == nil {
+		t.Error("an outage must fail the sync")
+	}
+	if e.graph().Node(key) == nil {
+		t.Error("an outage removed a fact")
+	}
+	e.full()
+	if e.graph().Node(key) == nil {
+		t.Error("the next sync did not work")
+	}
+
+	// A default branch that cannot be read is not an empty repository.
+	e.gh.Fail(fakegithub.Failure{Path: "/repos/acme/sdk/commits/", Status: 404, Times: 1})
+	if err := e.sync.Repo(context.Background(), e.org().ID, e.gh.SDK.ID); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(sdk().Gaps), `could not be read (GitHub answered 404 Not Found), so no file was looked at`) {
+		t.Errorf("gaps: %s", sdk().Gaps)
+	}
+}

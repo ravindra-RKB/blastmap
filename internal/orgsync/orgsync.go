@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -403,14 +404,18 @@ func (s *Syncer) Repo(ctx context.Context, org, githubID int64) error {
 	if err != nil {
 		return err
 	}
-	rem := s.remote(*o.InstallationID, c)
+	actions, failed := s.remote(*o.InstallationID, c).Actions(ctx)
 	res := analyze.Repo(analyze.Input{
 		Repo: r.FullName, Commit: files.Commit, Files: files.Data,
-		Actions: rem.Action(ctx), Secrets: set.lookup,
+		Actions: actions, Secrets: set.lookup,
 	})
+	// Without some of the actions the graph would lose facts, so keep the old one.
+	if err := errors.Join(ctx.Err(), failed()); err != nil {
+		return err
+	}
 	res.Graph.AddNode(repoNode(r))
 	set.addTo(res.Graph)
-	all := append(append(append([]analyze.Gap{}, files.Gaps...), res.Gaps...), set.gaps...)
+	all := slices.Concat(files.Gaps, res.Gaps, analyze.UnreadGap(r.FullName, res.Unread), set.gaps)
 	config := string(files.Data[ignore.File])
 	if _, err := ignore.Parse([]byte(config)); err != nil {
 		all = append(all, analyze.Gap{File: ignore.File, Message: "is not valid, so nothing is ignored: " + err.Error()})
@@ -422,10 +427,6 @@ func (s *Syncer) Repo(ctx context.Context, org, githubID int64) error {
 	gapsJSON, err1 := store.JSON(all)
 	statsJSON, err2 := store.JSON(res.Stats)
 	if err := errors.Join(err1, err2); err != nil {
-		return err
-	}
-	// A cancelled download looks like a missing action, so check before writing.
-	if err := ctx.Err(); err != nil {
 		return err
 	}
 	return s.Store.WriteGraph(ctx, store.Scope{OrgID: org, Repo: &row}, res.Graph, func(q *db.Queries) error {
@@ -441,7 +442,11 @@ func (s *Syncer) files(ctx context.Context, inst int64, c *ghapi.Client, r ghapi
 	sha, err := c.CommitSHA(ctx, r.FullName, r.DefaultBranch)
 	var e *ghapi.Error
 	if errors.As(err, &e) && (e.Status == http.StatusConflict || e.Status == http.StatusNotFound || e.Status == http.StatusUnprocessableEntity) {
-		return &source.Files{Repo: r.FullName}, nil // the repository is empty
+		out := &source.Files{Repo: r.FullName}
+		if e.Status != http.StatusConflict { // a conflict means that the repository is empty
+			out.Gaps = []analyze.Gap{{Message: fmt.Sprintf("the default branch %q could not be read (%s), so no file was looked at", r.DefaultBranch, short(err))}}
+		}
+		return out, nil
 	} else if err != nil {
 		return nil, err
 	}
@@ -462,7 +467,7 @@ func (s *Syncer) remote(inst int64, c *ghapi.Client) *source.Remote {
 	if s.remotes == nil {
 		s.remotes = map[int64]remote{}
 	}
-	r := remote{&source.Remote{API: c, Blobs: &source.BlobCache{}}, time.Now()}
+	r := remote{&source.Remote{API: c, Blobs: &source.BlobCache{}, Strict: true, MaxActions: 3000}, time.Now()}
 	s.remotes[inst] = r
 	return r.Remote
 }

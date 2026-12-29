@@ -181,7 +181,7 @@ func (s *server) makeFix(ctx context.Context, r *request, in fixOptions) (*chang
 	}
 
 	api := s.App.Installation(*r.org.InstallationID)
-	remote := &source.Remote{API: api}
+	remote := &source.Remote{API: api, Strict: true}
 	files, err := remote.Load(ctx, now.FullName, "heads/"+now.DefaultBranch)
 	var gone *ghapi.Error
 	if errors.As(err, &gone) && (gone.Status == http.StatusConflict || gone.Status == http.StatusUnprocessableEntity) {
@@ -192,8 +192,9 @@ func (s *server) makeFix(ctx context.Context, r *request, in fixOptions) (*chang
 	if _, err := ignore.Parse(files.Data[ignore.File]); err != nil {
 		delete(files.Data, ignore.File) // the Coverage page reports it
 	}
-	rep, err := scan.Run(ctx, []analyze.Input{{Repo: now.FullName, Commit: files.Commit, Files: files.Data, Actions: remote.Action(ctx)}}, s.engine)
-	if err != nil {
+	actions, failed := remote.Actions(ctx)
+	rep, err := scan.Run(ctx, []analyze.Input{{Repo: now.FullName, Commit: files.Commit, Files: files.Data, Actions: actions}}, s.engine)
+	if err := errors.Join(err, failed()); err != nil {
 		return nil, err
 	}
 	ignored, err := s.Store.VisibleIgnores(ctx, db.VisibleIgnoresParams{OrgID: r.org.ID, ReadIds: []int64{row.ID}})

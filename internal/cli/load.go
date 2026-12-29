@@ -61,7 +61,8 @@ func (l *loader) load(ctx context.Context, target string) (*source.Files, resolv
 		if err != nil {
 			return nil, nil, err
 		}
-		return files, r.Action(ctx), nil
+		actions, _ := r.Actions(ctx)
+		return files, actions, nil
 	}
 	repo, ref, ok := source.ParseSlug(target)
 	if !ok {
@@ -79,7 +80,8 @@ func (l *loader) load(ctx context.Context, target string) (*source.Files, resolv
 		}
 		return nil, nil, err
 	}
-	return files, r.Action(ctx), nil
+	actions, _ := r.Actions(ctx)
+	return files, actions, nil
 }
 
 // unopened reports actions whose own definition was not read.

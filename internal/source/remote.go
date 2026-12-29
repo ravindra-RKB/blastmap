@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"path"
 	"strings"
@@ -16,9 +17,9 @@ import (
 )
 
 const (
-	rawHost       = "https://raw.githubusercontent.com"
-	maxActions    = 300
-	fetchParallel = 8
+	rawHost        = "https://raw.githubusercontent.com"
+	defaultActions = 300
+	fetchParallel  = 8
 )
 
 // Remote loads files from GitHub.
@@ -32,6 +33,12 @@ type Remote struct {
 	HTTP    *http.Client
 	// Blobs keeps file contents between loads. It may be nil.
 	Blobs *BlobCache
+	// Strict fails when GitHub does not answer, instead of reporting a gap. It is
+	// for callers that can try again later and would replace a good result.
+	Strict bool
+	// MaxActions limits how many definitions of remote actions are kept. The
+	// default is 300.
+	MaxActions int
 
 	mu      sync.Mutex
 	actions map[string]*workflow.Action
@@ -115,7 +122,7 @@ func (r *Remote) LoadCommit(ctx context.Context, repo, sha string) (*Files, erro
 			switch {
 			case err == nil:
 				f.Data[j.entry.Path] = data
-			case isFatal(ctx, err):
+			case r.temporary(ctx, err):
 				fail = err
 			default:
 				f.gap(j.entry.Path, "could not be downloaded: "+err.Error())
@@ -126,9 +133,16 @@ func (r *Remote) LoadCommit(ctx context.Context, repo, sha string) (*Files, erro
 	return f, fail
 }
 
-func isFatal(ctx context.Context, err error) bool {
+// temporary reports whether a later try can have another result, so that the
+// whole load has to stop.
+func (r *Remote) temporary(ctx context.Context, err error) bool {
 	var rl *ghapi.RateLimitError
-	return ctx.Err() != nil || errors.As(err, &rl)
+	if ctx.Err() != nil || errors.As(err, &rl) {
+		return true
+	}
+	var answer *ghapi.Error
+	var network net.Error
+	return r.Strict && (errors.As(err, &answer) && answer.Status >= 500 || errors.As(err, &network) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF))
 }
 
 func (r *Remote) read(ctx context.Context, repo, sha string, e ghapi.TreeEntry, limit int64) ([]byte, error) {
@@ -194,9 +208,11 @@ func (r *Remote) raw(ctx context.Context, repo, ref, p string, limit int64) ([]b
 	return nil, last
 }
 
-// Action loads and parses the definition of a remote action. It fits
-// analyze.Input.Actions.
-func (r *Remote) Action(ctx context.Context) func(owner, repo, dir, ref string) (*workflow.Action, bool) {
+// Actions returns a function that loads and parses the definition of a remote
+// action. It fits analyze.Input.Actions. The second function returns the last
+// temporary error. With one, the analysis is not complete.
+func (r *Remote) Actions(ctx context.Context) (func(owner, repo, dir, ref string) (*workflow.Action, bool), func() error) {
+	var failed error
 	return func(owner, repo, dir, ref string) (*workflow.Action, bool) {
 		slug := owner + "/" + repo
 		key := strings.ToLower(slug) + "/" + dir + "@" + ref
@@ -208,7 +224,11 @@ func (r *Remote) Action(ctx context.Context) func(owner, repo, dir, ref string) 
 		if r.actions == nil {
 			r.actions = map[string]*workflow.Action{}
 		}
-		if len(r.actions) >= maxActions {
+		limit := r.MaxActions
+		if limit <= 0 {
+			limit = defaultActions
+		}
+		if len(r.actions) >= limit {
 			r.skipped++
 			return nil, false
 		}
@@ -227,6 +247,10 @@ func (r *Remote) Action(ctx context.Context) func(owner, repo, dir, ref string) 
 					continue
 				}
 				r.skipped++
+				if r.temporary(ctx, err) {
+					failed = err
+					delete(r.actions, key) // the next caller tries again
+				}
 				return nil, false
 			}
 			a, err := workflow.ParseAction(p, data)
@@ -239,7 +263,7 @@ func (r *Remote) Action(ctx context.Context) func(owner, repo, dir, ref string) 
 		}
 		r.skipped++
 		return nil, false
-	}
+	}, func() error { return failed }
 }
 
 // Skipped counts actions whose definition could not be read.

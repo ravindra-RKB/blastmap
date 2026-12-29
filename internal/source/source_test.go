@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"blastmap/internal/ghapi"
@@ -138,13 +139,56 @@ func TestRemote(t *testing.T) {
 			t.Errorf("anonymous=%v gaps: %v", anonymous, f.Gaps)
 		}
 		if anonymous {
-			a, ok := r.Action(context.Background())("x", "composite", "", "v1")
+			load, _ := r.Actions(context.Background())
+			a, ok := load("x", "composite", "", "v1")
 			if !ok || a.Using != "composite" || len(a.Steps) != 1 {
 				t.Errorf("action: %+v", a)
 			}
-			if _, ok := r.Action(context.Background())("x", "none", "", "v1"); ok || r.Skipped() != 1 {
+			if _, ok := load("x", "none", "", "v1"); ok || r.Skipped() != 1 {
 				t.Error("a missing action must be counted")
 			}
 		}
+	}
+}
+
+// A result that was cut short by an outage must not be kept or look complete.
+func TestTemporaryErrorsOfActions(t *testing.T) {
+	for _, tt := range []struct {
+		status int
+		strict bool
+		failed bool
+		again  bool // a second try can work
+	}{
+		{http.StatusInternalServerError, true, true, true},
+		{http.StatusInternalServerError, false, false, false},
+		{http.StatusNotFound, true, false, false},
+		{http.StatusForbidden, true, false, false},
+	} {
+		t.Run(fmt.Sprint(tt.status, tt.strict), func(t *testing.T) {
+			t.Parallel()
+			var up atomic.Bool
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				if !up.Load() {
+					http.Error(w, "{}", tt.status)
+					return
+				}
+				fmt.Fprint(w, "runs: {using: composite, steps: [{uses: y/z@main}]}")
+			}))
+			defer srv.Close()
+			api, err := ghapi.New(srv.URL, nil, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r := &Remote{API: api, Strict: tt.strict}
+			load, failed := r.Actions(context.Background())
+			if _, ok := load("x", "y", "", "v1"); ok || (failed() != nil) != tt.failed || r.Skipped() != 1 {
+				t.Errorf("ok=%v failed=%v skipped=%d", ok, failed(), r.Skipped())
+			}
+			up.Store(true)
+			load, failed = r.Actions(context.Background())
+			if _, ok := load("x", "y", "", "v1"); ok != tt.again || failed() != nil {
+				t.Errorf("the second try: ok=%v failed=%v", ok, failed())
+			}
+		})
 	}
 }
