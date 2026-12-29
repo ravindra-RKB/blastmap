@@ -182,6 +182,41 @@ func TestLessonsFromPublicRepos(t *testing.T) {
 		"high pypa/gh-action-pypi-publish@release/v1 | the job runs \"pypa/gh-action-pypi-publish@release/v1\" and can request an OIDC token, so this looks like trusted publishing; the package name is a guess from py/pyproject.toml")
 }
 
+// What cannot be decided has to be said, not skipped.
+func TestComputedCheckoutIsReported(t *testing.T) {
+	e, err := rules.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gaps := func(on, with string) int {
+		wf := "on: " + on + "\npermissions: {}\njobs:\n  a:\n    runs-on: x\n    steps:\n      - id: pr\n        uses: actions/github-script@v9\n      - uses: actions/checkout@v7\n        with: {" + with + "}\n      - run: npm test\n"
+		rep, err := Run(context.Background(), []analyze.Input{{Repo: "acme/app", Files: map[string][]byte{".github/workflows/w.yml": []byte(wf)}}}, e)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		for _, g := range rep.Gaps {
+			if strings.Contains(g.Message, "computed at run time") {
+				n++
+			}
+		}
+		return n
+	}
+	for _, tt := range []struct {
+		on, with string
+		want     int
+	}{
+		{"issue_comment", `ref: "${{ steps.pr.outputs.sha }}"`, 1},
+		{"issue_comment", `repository: "${{ steps.pr.outputs.owner }}/x", ref: "${{ steps.pr.outputs.sha }}"`, 1},
+		{"issue_comment", `repository: acme/other`, 0},
+		{"push", `ref: "${{ steps.pr.outputs.sha }}"`, 0},
+	} {
+		if got := gaps(tt.on, tt.with); got != tt.want {
+			t.Errorf("%s %s: %d gaps, want %d", tt.on, tt.with, got, tt.want)
+		}
+	}
+}
+
 func path(f finding.Finding) string {
 	s := f.Entry.Name
 	for _, h := range f.Path {

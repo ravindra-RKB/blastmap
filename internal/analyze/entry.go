@@ -407,8 +407,23 @@ func (a *analyzer) prCheckout(w *workflow.Workflow, j *workflow.Job, s *flatStep
 	t := &tree{line: s.UsesLine}
 	repo, hasRepo := s.Input("repository")
 	ref, hasRef := s.Input("ref")
+	// unsure reports a value that only exists at run time.
+	unsure := func(refs []string, line int) {
+		for _, r := range refs {
+			if !strings.HasPrefix(r, "steps.") && !strings.HasPrefix(r, "needs.") {
+				continue
+			}
+			for _, e := range events {
+				if e.name == "issue_comment" || e.name == "pull_request_target" || e.name == "workflow_run" {
+					a.gap(s.file, line, "checkout uses %s, computed at run time; whether it is pull request code was not determined", r)
+					return
+				}
+			}
+		}
+	}
 	if hasRepo {
-		for _, r := range a.resolveRefs(allRefs(repo.Value), w, j, s) {
+		refs := a.resolveRefs(allRefs(repo.Value), w, j, s)
+		for _, r := range refs {
 			switch {
 			case strings.HasPrefix(r, "github.event.pull_request.head."):
 				t.events = appendNew(t.events, "pull_request_target")
@@ -417,7 +432,8 @@ func (a *analyzer) prCheckout(w *workflow.Workflow, j *workflow.Job, s *flatStep
 			}
 		}
 		if len(t.events) == 0 && !strings.Contains(repo.Value, "github.repository") {
-			return nil // some other fixed repository
+			unsure(refs, repo.Line)
+			return nil // some other repository
 		}
 		if len(t.events) > 0 {
 			t.line, t.how = repo.Line, "repository: "+repo.Value
@@ -436,24 +452,16 @@ func (a *analyzer) prCheckout(w *workflow.Workflow, j *workflow.Job, s *flatStep
 				t.events = []string{"pull_request_target", "issue_comment", "workflow_run"}
 			}
 		}
-		computed := ""
 		for _, r := range refs {
 			switch {
 			case r == "github.event.pull_request.head.sha", r == "github.event.pull_request.merge_commit_sha":
 				t.events = appendNew(t.events, "pull_request_target")
 			case r == "github.event.workflow_run.head_sha", r == "github.event.workflow_run.head_commit.id":
 				t.events = appendNew(t.events, "workflow_run")
-			case strings.HasPrefix(r, "steps."), strings.HasPrefix(r, "needs."):
-				computed = r
 			}
 		}
-		if len(t.events) == 0 && computed != "" {
-			for _, e := range events {
-				if e.name == "issue_comment" || e.name == "pull_request_target" || e.name == "workflow_run" {
-					a.gap(s.file, ref.Line, "checkout uses %s, computed at run time; whether it is pull request code was not determined", computed)
-					break
-				}
-			}
+		if len(t.events) == 0 {
+			unsure(refs, ref.Line)
 		}
 	}
 	if len(t.events) == 0 {
