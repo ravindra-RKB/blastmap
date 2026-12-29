@@ -24,7 +24,7 @@ func worker(s *store.Store, h jobs.Handler) *jobs.Worker {
 
 func add(t *testing.T, s *store.Store, key string) {
 	t.Helper()
-	if err := jobs.Add(context.Background(), s.Queries, "t", key, map[string]string{"key": key}, time.Now().Add(-time.Second)); err != nil {
+	if err := jobs.Add(context.Background(), s.Queries, "t", key, map[string]string{"key": key}, 0); err != nil {
 		t.Fatal(err)
 	}
 }

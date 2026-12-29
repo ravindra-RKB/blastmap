@@ -669,7 +669,7 @@ func TestHangingRefresh(t *testing.T) {
 		t.Error("the server is stuck:", err)
 	} else {
 		_ = resp.Body.Close()
-		if resp.StatusCode != 200 {
+		if resp.StatusCode != http.StatusOK {
 			t.Errorf("health: %d", resp.StatusCode)
 		}
 	}

@@ -134,6 +134,29 @@ func TestSyncKeepsHistory(t *testing.T) {
 	}
 }
 
+// Workers on two computers never have exactly the same time.
+func TestSyncAfterAWorkerWithAFastClock(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := testdb.New(t)
+	o := org(t, s, 1, "acme")
+	r := repo(t, s, o, 100, "acme/api")
+	write(t, s, o, &r, pipeline("acme/api"))
+	if _, err := s.Pool.Exec(ctx, "UPDATE edges SET first_seen = now() + interval '1 hour', last_seen = now() + interval '1 hour'"); err != nil {
+		t.Fatal(err)
+	}
+	empty := graph.New()
+	empty.AddNode(graph.Node{Key: "repo:acme/api", Kind: graph.Repo, Name: "acme/api", Repo: "acme/api"})
+	write(t, s, o, &r, empty)
+	g, err := s.Load(ctx, system(t, s, o))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(g.Edges()); n != 0 {
+		t.Errorf("%d edges stayed although the workflow is gone", n)
+	}
+}
+
 func TestRenameAndDelete(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

@@ -126,7 +126,7 @@ func (q *Queries) NodesByKey(ctx context.Context, arg NodesByKeyParams) ([]Node,
 
 const retireEdges = `-- name: RetireEdges :execrows
 UPDATE edges SET deleted_at = $1
-WHERE org_id = $2 AND scope = $3 AND deleted_at IS NULL AND last_seen < $1
+WHERE org_id = $2 AND scope = $3 AND deleted_at IS NULL AND last_seen <> $1
 `
 
 type RetireEdgesParams struct {
@@ -135,7 +135,8 @@ type RetireEdgesParams struct {
 	Scope string
 }
 
-// Edges of a scope that the latest sync did not see again.
+// Edges of a scope that the latest sync did not see again. An older sync may
+// have run on a computer whose clock is ahead, so "earlier" would miss some.
 func (q *Queries) RetireEdges(ctx context.Context, arg RetireEdgesParams) (int64, error) {
 	result, err := q.db.Exec(ctx, retireEdges, arg.Seen, arg.OrgID, arg.Scope)
 	if err != nil {

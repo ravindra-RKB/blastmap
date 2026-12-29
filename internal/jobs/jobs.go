@@ -24,13 +24,14 @@ import (
 // MaxAttempts is how often a job is tried before it is set aside as dead.
 const MaxAttempts = 6
 
-// Add queues work. When the same key is already waiting, nothing happens.
-func Add(ctx context.Context, q *db.Queries, kind, key string, payload any, at time.Time) error {
+// Add queues work that starts after the delay. When the same key is already
+// waiting, nothing happens.
+func Add(ctx context.Context, q *db.Queries, kind, key string, payload any, delay time.Duration) error {
 	b, err := json.Marshal(payload)
 	if err != nil {
 		return err
 	}
-	_, err = q.Enqueue(ctx, db.EnqueueParams{Kind: kind, DedupeKey: kind + ":" + key, Payload: b, RunAt: at})
+	_, err = q.Enqueue(ctx, db.EnqueueParams{Kind: kind, DedupeKey: kind + ":" + key, Payload: b, DelaySeconds: delay.Seconds()})
 	return err
 }
 
@@ -180,8 +181,8 @@ func (w *Worker) run(ctx context.Context, job db.Job) (err error) {
 }
 
 func (w *Worker) settle(ctx context.Context, log *slog.Logger, job db.Job, err error, stopping bool) error {
-	retry := func(at time.Time, refund int32) error {
-		_, e := w.Queries.RetryJob(ctx, db.RetryJobParams{ID: job.ID, Token: job.LeaseToken, DedupeKey: job.DedupeKey, RunAt: at, Refund: refund, Error: short(err)})
+	retry := func(delay time.Duration, refund int32) error {
+		_, e := w.Queries.RetryJob(ctx, db.RetryJobParams{ID: job.ID, Token: job.LeaseToken, DedupeKey: job.DedupeKey, DelaySeconds: max(delay, 0).Seconds(), Refund: refund, Error: short(err)})
 		return e
 	}
 	var later *Later
@@ -192,18 +193,18 @@ func (w *Worker) settle(ctx context.Context, log *slog.Logger, job db.Job, err e
 		_, e := w.Queries.FinishJob(ctx, db.FinishJobParams{ID: job.ID, Token: job.LeaseToken})
 		return e
 	case stopping:
-		return retry(time.Now(), 1)
+		return retry(0, 1)
 	case errors.As(err, &later):
 		log.Info("job postponed", "until", later.At, "reason", short(later.Reason))
-		return retry(later.At, 1)
+		return retry(time.Until(later.At), 1)
 	case errors.As(err, &perm), int(job.Attempts) >= MaxAttempts:
 		log.Error("job failed for good", "error", short(err))
 		_, e := w.Queries.BuryJob(ctx, db.BuryJobParams{ID: job.ID, Token: job.LeaseToken, Error: short(err)})
 		return e
 	}
-	at := time.Now().Add(w.Backoff(int(job.Attempts)))
-	log.Warn("job failed, will retry", "error", short(err), "at", at)
-	return retry(at, 0)
+	delay := w.Backoff(int(job.Attempts))
+	log.Warn("job failed, will retry", "error", short(err), "in", delay)
+	return retry(delay, 0)
 }
 
 func short(err error) string {

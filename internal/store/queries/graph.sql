@@ -35,9 +35,10 @@ ON CONFLICT (org_id, scope, key) DO UPDATE SET
     deleted_at = NULL;
 
 -- name: RetireEdges :execrows
--- Edges of a scope that the latest sync did not see again.
+-- Edges of a scope that the latest sync did not see again. An older sync may
+-- have run on a computer whose clock is ahead, so "earlier" would miss some.
 UPDATE edges SET deleted_at = @seen
-WHERE org_id = @org_id AND scope = @scope AND deleted_at IS NULL AND last_seen < @seen;
+WHERE org_id = @org_id AND scope = @scope AND deleted_at IS NULL AND last_seen <> @seen;
 
 -- name: RetireNodes :execrows
 -- Everything except orgs and repos exists only as long as an edge mentions it.

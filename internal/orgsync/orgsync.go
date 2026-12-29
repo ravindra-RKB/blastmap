@@ -113,18 +113,18 @@ func (s *Syncer) wrap(h jobs.Handler) jobs.Handler {
 
 // QueueInstallations asks for a fresh list of installations.
 func QueueInstallations(ctx context.Context, q *db.Queries) error {
-	return jobs.Add(ctx, q, KindInstallations, "all", struct{}{}, time.Now())
+	return jobs.Add(ctx, q, KindInstallations, "all", struct{}{}, 0)
 }
 
 // QueueOrg asks for a full sync of an org.
 func QueueOrg(ctx context.Context, q *db.Queries, org int64) error {
-	return jobs.Add(ctx, q, KindOrg, fmt.Sprint(org), orgPayload{org}, time.Now())
+	return jobs.Add(ctx, q, KindOrg, fmt.Sprint(org), orgPayload{org}, 0)
 }
 
 // QueueRepo asks for a sync of one repo after a short delay, so that a burst of
 // events becomes one job.
 func QueueRepo(ctx context.Context, q *db.Queries, org, githubID int64, delay time.Duration) error {
-	return jobs.Add(ctx, q, KindRepo, fmt.Sprintf("%d/%d", org, githubID), repoPayload{org, githubID}, time.Now().Add(delay))
+	return jobs.Add(ctx, q, KindRepo, fmt.Sprintf("%d/%d", org, githubID), repoPayload{org, githubID}, delay)
 }
 
 // QueueDue queues a sync for every org that was not synced for a while. It

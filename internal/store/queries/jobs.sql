@@ -1,5 +1,9 @@
+-- All times in this table come from the clock of the database. The clock of a
+-- worker can be some seconds off.
+
 -- name: Enqueue :execrows
-INSERT INTO jobs (kind, dedupe_key, payload, run_at) VALUES ($1, $2, $3, $4)
+INSERT INTO jobs (kind, dedupe_key, payload, run_at)
+VALUES (@kind, @dedupe_key, @payload, now() + make_interval(secs => @delay_seconds::float8))
 ON CONFLICT (dedupe_key) WHERE state = 'queued' DO NOTHING;
 
 -- name: ClaimJob :one
@@ -32,7 +36,7 @@ UPDATE jobs j SET
     state       = CASE WHEN w.waiting THEN 'done' ELSE 'queued' END,
     finished_at = CASE WHEN w.waiting THEN now() END,
     attempts    = j.attempts - @refund::int,
-    run_at      = @run_at,
+    run_at      = now() + make_interval(secs => @delay_seconds::float8),
     last_error  = @error
 FROM (SELECT EXISTS (SELECT 1 FROM jobs q WHERE q.state = 'queued' AND q.dedupe_key = @dedupe_key) AS waiting) w
 WHERE j.id = @id AND j.lease_token = @token AND j.state = 'running';

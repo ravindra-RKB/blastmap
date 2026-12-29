@@ -103,23 +103,27 @@ func (q *Queries) DeadJobs(ctx context.Context) ([]Job, error) {
 }
 
 const enqueue = `-- name: Enqueue :execrows
-INSERT INTO jobs (kind, dedupe_key, payload, run_at) VALUES ($1, $2, $3, $4)
+
+INSERT INTO jobs (kind, dedupe_key, payload, run_at)
+VALUES ($1, $2, $3, now() + make_interval(secs => $4::float8))
 ON CONFLICT (dedupe_key) WHERE state = 'queued' DO NOTHING
 `
 
 type EnqueueParams struct {
-	Kind      string
-	DedupeKey string
-	Payload   json.RawMessage
-	RunAt     time.Time
+	Kind         string
+	DedupeKey    string
+	Payload      json.RawMessage
+	DelaySeconds float64
 }
 
+// All times in this table come from the clock of the database. The clock of a
+// worker can be some seconds off.
 func (q *Queries) Enqueue(ctx context.Context, arg EnqueueParams) (int64, error) {
 	result, err := q.db.Exec(ctx, enqueue,
 		arg.Kind,
 		arg.DedupeKey,
 		arg.Payload,
-		arg.RunAt,
+		arg.DelaySeconds,
 	)
 	if err != nil {
 		return 0, err
@@ -238,26 +242,26 @@ UPDATE jobs j SET
     state       = CASE WHEN w.waiting THEN 'done' ELSE 'queued' END,
     finished_at = CASE WHEN w.waiting THEN now() END,
     attempts    = j.attempts - $1::int,
-    run_at      = $2,
+    run_at      = now() + make_interval(secs => $2::float8),
     last_error  = $3
 FROM (SELECT EXISTS (SELECT 1 FROM jobs q WHERE q.state = 'queued' AND q.dedupe_key = $4) AS waiting) w
 WHERE j.id = $5 AND j.lease_token = $6 AND j.state = 'running'
 `
 
 type RetryJobParams struct {
-	Refund    int32
-	RunAt     time.Time
-	Error     string
-	DedupeKey string
-	ID        int64
-	Token     string
+	Refund       int32
+	DelaySeconds float64
+	Error        string
+	DedupeKey    string
+	ID           int64
+	Token        string
 }
 
 // When the same work was queued again in the meantime, that job replaces this one.
 func (q *Queries) RetryJob(ctx context.Context, arg RetryJobParams) (int64, error) {
 	result, err := q.db.Exec(ctx, retryJob,
 		arg.Refund,
-		arg.RunAt,
+		arg.DelaySeconds,
 		arg.Error,
 		arg.DedupeKey,
 		arg.ID,

@@ -23,12 +23,12 @@ type pullPayload struct {
 }
 
 func queuePulls(ctx context.Context, q *db.Queries, org, githubID int64) error {
-	return jobs.Add(ctx, q, KindPulls, fmt.Sprintf("%d/%d", org, githubID), repoPayload{org, githubID}, time.Now())
+	return jobs.Add(ctx, q, KindPulls, fmt.Sprintf("%d/%d", org, githubID), repoPayload{org, githubID}, 0)
 }
 
 // QueuePull asks for a fresh look at one pull request.
 func QueuePull(ctx context.Context, q *db.Queries, org, githubID int64, number int, delay time.Duration) error {
-	return jobs.Add(ctx, q, KindPull, fmt.Sprintf("%d/%d/%d", org, githubID, number), pullPayload{org, githubID, number}, time.Now().Add(delay))
+	return jobs.Add(ctx, q, KindPull, fmt.Sprintf("%d/%d/%d", org, githubID, number), pullPayload{org, githubID, number}, delay)
 }
 
 // maxOpenPulls keeps one busy repo from using the whole rate limit of an org.
