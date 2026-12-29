@@ -27,6 +27,8 @@ finding contains f if {
 	e.kind == "uses_action"
 	e.props.third_party
 	not e.props.pinned
+	not e.props.tag_only
+	not e.props.same_source
 	secrets := secrets_of[e.src]
 	list := concat(", ", sort([names[s] | some s in secrets]))
 	f := {

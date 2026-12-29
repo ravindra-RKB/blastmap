@@ -136,6 +136,10 @@ func (p *planner) pins(ctx context.Context, g *graph.Graph, r Resolver, all bool
 			p.skip(ev.File, ev.Line, written, "it is called inside %v; ask its author to pin it, or replace that action", e.Props["via"])
 			continue
 		}
+		if e.Props["tag_only"] == true {
+			p.skip(ev.File, ev.Line, written, "its project only allows release tags here, a commit would break the build")
+			continue
+		}
 		if done[at] {
 			continue
 		}

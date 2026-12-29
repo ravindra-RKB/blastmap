@@ -404,7 +404,7 @@ func (a *analyzer) publishCommand(cmd, dir string, depth int) (eco, label string
 }
 
 func (a *analyzer) publishEdges(jk, eco string, s *flatStep, step, line int, label string, secrets []secretUse, p perms) {
-	pkgs, exact := a.publishTargets(eco, s.WorkingDir)
+	pkgs, exact, only := a.publishTargets(eco, s.WorkingDir)
 	if len(pkgs) == 0 {
 		a.gap(s.file, line, "%q publishes a package, but its name was not found in a manifest", label)
 		return
@@ -427,7 +427,11 @@ func (a *analyzer) publishEdges(jk, eco string, s *flatStep, step, line int, lab
 		k := PackageKey(eco, m.Name)
 		a.g.AddNode(graph.Node{Key: k, Kind: graph.Package, Name: m.Name, Props: graph.Props{"ecosystem": eco}})
 		more := ""
-		if !exact {
+		switch {
+		case exact:
+		case only != "":
+			more = "; the package name is a guess from " + only
+		default:
 			more = "; which package of this monorepo is published was not determined"
 		}
 		e := graph.Edge{
@@ -468,21 +472,27 @@ func (a *analyzer) credentialEnv(s *flatStep, u secretUse, eco string) bool {
 	return check(s.Env) || check(s.With)
 }
 
-func (a *analyzer) publishTargets(eco, dir string) (list []*manifest.Package, exact bool) {
+// publishTargets returns the packages that a step in dir may publish. It is
+// exact when the folder has a manifest. If the repository has only one manifest
+// with a name, only is its path.
+func (a *analyzer) publishTargets(eco, dir string) (list []*manifest.Package, exact bool, only string) {
 	file := "package.json"
 	if eco == "pypi" {
 		file = "pyproject.toml"
 	}
 	if m := a.manifests[path.Join(dir, file)]; m != nil && m.Name != "" && !m.Private {
-		return []*manifest.Package{m}, true
+		return []*manifest.Package{m}, true, ""
 	}
 	for _, p := range sortedKeys(a.manifests) {
 		m := a.manifests[p]
 		if m.Ecosystem == eco && m.Name != "" && !m.Private && len(list) < 100 {
-			list = append(list, m)
+			list, only = append(list, m), p
 		}
 	}
-	return list, len(list) == 1
+	if len(list) != 1 {
+		only = ""
+	}
+	return list, false, only
 }
 
 // Dependencies.

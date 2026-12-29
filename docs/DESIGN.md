@@ -1,7 +1,7 @@
 # BlastMap design
 
-Status: accepted under overnight mode (see [DECISIONS.md](DECISIONS.md), D-001). Written 2026-12-29, before any code.
-Background: [RESEARCH.md](RESEARCH.md).
+Status: accepted under overnight mode (see [DECISIONS.md](DECISIONS.md), D-001). Written 2026-12-29 before any code, and
+updated the same day where the build taught us something better. Background: [RESEARCH.md](RESEARCH.md).
 
 ## 1. The question we answer
 
@@ -35,7 +35,7 @@ flowchart TB
   end
   LF --> P
   GH --> P
-  subgraph cli[blastmap scan / fix / diff]
+  subgraph cli[blastmap scan / reach / fix / review / diff]
     OUT[text, JSON, SARIF]
   end
   S --> OUT
@@ -44,14 +44,14 @@ flowchart TB
     HOOK[webhook receiver]
   end
   subgraph worker[blastmap worker]
-    SY[org sync] --> P
-    FX[fix PRs]
+    SY[org and pull request sync] --> P
   end
   WH --> HOOK --> DB[(PostgreSQL: graph, jobs, findings)]
   DB --> worker
   worker --> DB
   API --> DB
   API -->|child process| SB[Rego sandbox]
+  API -->|approved diff| FX[fix PRs] --> GH
   NPM --> DK[Docker container: no network, read-only] --> OUT
 ```
 
@@ -67,13 +67,15 @@ makes them easy to fuzz, and the CLI and the server cannot drift apart because t
 | `internal/graph` | Node and edge types, attack semantics, in-memory path search. |
 | `internal/analyze` | Turn parsed files into a graph. |
 | `internal/rules` | Embedded Rego rules, custom rules, sandbox. |
-| `internal/risk`, `internal/ignore` | Score and suppressions. |
+| `internal/ignore` | `.blastmap.yml`. |
 | `internal/report` | Text, JSON, SARIF. |
 | `internal/ghapi` | GitHub client: pagination, rate limits, retries, App auth. |
 | `internal/store` | PostgreSQL through sqlc, migrations, graph queries. |
 | `internal/jobs`, `internal/orgsync`, `internal/webhook` | Queue, sync, webhook handling. |
 | `internal/server`, `internal/auth` | HTTP API, sessions, access checks. |
-| `internal/fix`, `internal/npmdiff`, `internal/reviewqueue` | Phases 4, 5 and 6. |
+| `internal/finding` | Combine rules, paths and scores into findings. |
+| `internal/playground` | Run user rules in a limited child process. |
+| `internal/fix`, `internal/npmdiff`, `internal/pulls` | Phases 4, 5 and 6. |
 | `internal/fakegithub` | Fake GitHub for tests and demos. Never linked into the `blastmap` binary. |
 
 ## 3. Graph schema
@@ -161,13 +163,12 @@ the outer action does not protect the job from an inner action that is not pinne
 Listing every simple path is exponential. We do not need all of them, only the shortest path to each
 reachable node.
 
-- **SQL:** a recursive CTE computes distinct `(node, level, depth)` rows with `UNION`. That is at most
-  nodes x levels x depth rows, so it is polynomial. Paths are rebuilt afterwards from the minimum depths.
-- **Cycle protection:** `UNION` removes repeated states at the same depth and the depth limit stops the rest.
-  We avoid PostgreSQL's `CYCLE` clause because it carries a path array per row and brings the exponential
-  cost back.
-- **Limits:** depth 12 by default and 20 at most, a 3 second `statement_timeout`, and a row limit. When a
-  limit is hit, the result says so.
+- **SQL:** a recursive CTE collects the distinct `(node, level)` states that can be reached, and then the edges between
+  them. Go finds the shortest paths in that small result.
+- **Cycle protection:** `UNION` drops a state that was seen before, so a cycle ends by itself, and each state is visited
+  once. PostgreSQL's `CYCLE` clause would carry a path array per row and bring the exponential cost back.
+- **Limits:** paths of 12 steps by default and 20 at most, a 3 second `statement_timeout`, at most 200,000 states and
+  100,000 edges. When a limit is hit, the result says so.
 - **CLI:** the same search as a breadth-first walk in memory. A test runs both engines on random graphs and
   requires equal answers. A second test checks that `X in who-can-reach(Y)` exactly when `Y in reach(X)`.
 
@@ -215,7 +216,8 @@ finding contains f if {
 
 ## 6. Risk score
 
-`score = ease x sensitivity x 4 x confidence`, from 0 to 100, always printed with its reasons.
+`score = ease x sensitivity x 4 x confidence`, from 0 to 100, always printed with its reasons. This is the short version,
+[RULES.md](RULES.md) has the exact tables.
 
 | Ease of entry | | Sensitivity of target | | Confidence | |
 |---|---|---|---|---|---|
@@ -241,7 +243,28 @@ stops working and is reported.
 - **Renames:** repos are matched by numeric GitHub id. **Deletes** are soft, so "last seen" still works.
 - **Queue:** one table with `FOR UPDATE SKIP LOCKED`, leases, retries with backoff, and a dead state.
 - **Access:** GitHub login, then the user's own token lists their installations and repos. That list is cached
-  for 5 minutes and passed into every graph query, so hidden repos are filtered in SQL and not in the UI.
+  for 5 minutes and passed into every graph query. One SQL function, `may_see`, decides for every edge, so hidden repos are
+  filtered in the database and not in the UI. Findings are computed on what is left.
+
+### Fix pull requests (phase 4)
+
+`internal/fix` edits only the bytes that change and keeps comments and layout. The page shows the diff and its hash. An
+approval sends the hash back. The server computes the change again, stops when the hash differs, asks GitHub whether the
+person may push, makes a token for this one repo, creates a new branch, and opens the pull request. There is no code that
+updates or deletes a branch.
+
+### npm diff (phase 5)
+
+The CLI downloads two archives, checks them against the checksum of the registry, and pipes each into a container that has
+no network, no root and no writable disk. The program in it reads the archive as a stream and prints facts as JSON. The
+comparison of the facts runs outside, because it only sees JSON of a known shape and limited size.
+
+### Review queue (phase 6)
+
+For each open pull request the worker reads the changed workflow, action and manifest files, builds the graph of the repo
+with and without them, and stores the difference as a patch beside the graph. The server applies the patch in memory for
+the current viewer, runs the rules on both graphs and compares the findings. The risk is the worst added finding. "Waiting
+for" comes from reviews, checks, conflicts and the base branch.
 
 ## 8. GitHub permissions
 
@@ -254,10 +277,11 @@ stops working and is reported.
 | Members: read (org) | Teams and members |
 | Actions: read | List environments |
 | Environments: read | Names of environment secrets |
-| Secrets: read | Names of repo secrets. GitHub never returns values |
-| Organization secrets: read | Names of org secrets and which repos can use them |
+| Secrets: read | Names of repo secrets, and of org secrets that a repo can use. GitHub never returns values |
 | Pull requests: read | Review queue (phase 6) |
 | Checks: read, Commit statuses: read | "Waiting for CI" (phase 6) |
+
+The first draft also had organization secrets: read. It is not needed, because each repo lists the org secrets it can use.
 
 Not requested: `administration`. It would tell us the default token permission and the
 `pull_request_target` policy, but reading the policy needs *write*. We mark those facts as inferred.
@@ -267,6 +291,8 @@ belong to the app and not to a feature, so one app could not make write access o
 installs App 2 can never be written to by BlastMap.
 
 ## 9. Threat model of BlastMap itself
+
+Short version. [THREAT_MODEL.md](THREAT_MODEL.md) has attackers, tests and what remains.
 
 | Threat | Defence |
 |---|---|

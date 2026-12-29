@@ -92,6 +92,21 @@ func TestPinLines(t *testing.T) {
 	}
 }
 
+// The SLSA generators only work when they are called by a release tag.
+func TestTagOnlyWorkflowIsLeftAlone(t *testing.T) {
+	const slsa = "slsa-framework/slsa-github-generator/.github/workflows/generator_generic_slsa3.yml"
+	call := func(ref string) map[string]string {
+		return map[string]string{wf: "on: push\njobs:\n  a:\n    uses: " + slsa + "@" + ref + "\n"}
+	}
+	p := plan(t, call("v2.1.0"), Options{Pin: true})
+	if len(p.Edits) != 0 || len(p.Skipped) != 1 || !strings.Contains(p.Skipped[0].Reason, "release tags") {
+		t.Errorf("%+v", p)
+	}
+	if p := plan(t, call("main"), Options{Pin: true}); len(p.Edits) != 1 {
+		t.Errorf("a branch is not a release: %+v", p)
+	}
+}
+
 func TestWhatIsPinned(t *testing.T) {
 	in := map[string]string{
 		wf:                             steps("      - uses: actions/checkout@v7\n      - uses: acme/own@v1\n      - uses: x/y@v3\n      - uses: x/z@" + sha + " # v1\n      - uses: ./.github/actions/s\n"),

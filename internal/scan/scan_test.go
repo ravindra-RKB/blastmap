@@ -14,6 +14,7 @@ import (
 	"blastmap/internal/finding"
 	"blastmap/internal/rules"
 	"blastmap/internal/source"
+	"blastmap/internal/workflow"
 )
 
 const repos = "../../testdata/repos"
@@ -126,6 +127,59 @@ func TestFindings(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Cases that were reported wrongly on public repositories, see
+// docs/EVALUATION.md.
+func TestLessonsFromPublicRepos(t *testing.T) {
+	const sha = "0123456789abcdef0123456789abcdef01234567"
+	e, err := rules.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inner := map[string]string{"big/retry@v3": "big/retry@v3-js", "big/retry@" + sha: "big/retry@v3-js", "x/a@v1": "y/b@v1"}
+	check := func(name, steps string, files map[string]string, want ...string) {
+		t.Helper()
+		in := analyze.Input{Repo: "acme/app", Files: map[string][]byte{".github/workflows/w.yml": []byte("on: push\npermissions: {}\njobs:\n  a:\n" + steps)}}
+		for k, v := range files {
+			in.Files[k] = []byte(v)
+		}
+		in.Actions = func(owner, repo, _, ref string) (*workflow.Action, bool) {
+			uses, ok := inner[owner+"/"+repo+"@"+ref]
+			if !ok {
+				return nil, false
+			}
+			act, err := workflow.ParseAction("action.yml", []byte("runs:\n  using: composite\n  steps:\n    - uses: "+uses+"\n"))
+			return act, err == nil
+		}
+		rep, err := Run(context.Background(), []analyze.Input{in}, e)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, f := range rep.Findings {
+			line := fmt.Sprintf("%s %s", f.Severity, f.Entry.Name)
+			for _, h := range f.Path {
+				if h.Reason != "" {
+					line += " | " + h.Reason
+				}
+			}
+			got = append(got, line)
+		}
+		if strings.Join(got, "\n") != strings.Join(want, "\n") {
+			t.Errorf("%s:\n  got  %q\n  want %q", name, got, want)
+		}
+	}
+	const start = "    runs-on: x\n    steps:\n      - uses: "
+	check("one upstream, one finding", start+"big/retry@v3\n", nil, "low big/retry@v3")
+	check("pinned outside, not inside", start+"big/retry@"+sha+"\n", nil, "low big/retry@v3-js")
+	check("two upstreams, two findings", start+"x/a@v1\n", nil, "low x/a@v1", "low y/b@v1")
+	const slsa = "slsa-framework/slsa-github-generator/.github/workflows/generator_generic_slsa3.yml"
+	check("release tag required", "    uses: "+slsa+"@v2.1.0\n", nil, "note "+slsa+"@v2.1.0")
+	check("a branch is still wrong", "    uses: "+slsa+"@main\n", nil, "low "+slsa+"@main")
+	check("guessed package name", "    runs-on: x\n    permissions: {id-token: write}\n    steps:\n      - uses: pypa/gh-action-pypi-publish@release/v1\n",
+		map[string]string{"py/pyproject.toml": "[project]\nname = \"tool\"\n"},
+		"high pypa/gh-action-pypi-publish@release/v1 | the job runs \"pypa/gh-action-pypi-publish@release/v1\" and can request an OIDC token, so this looks like trusted publishing; the package name is a guess from py/pyproject.toml")
 }
 
 func path(f finding.Finding) string {

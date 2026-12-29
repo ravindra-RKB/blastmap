@@ -3,6 +3,7 @@ package analyze
 import (
 	"fmt"
 	"path"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -337,6 +338,13 @@ func expandInput(ref string, inputs map[string][]string) []string {
 	return []string{ref}
 }
 
+// The SLSA generators refuse to run when they are called by commit, because the
+// signature has to name a release. Asking people to pin them would break builds.
+// https://github.com/slsa-framework/slsa-github-generator/blob/main/internal/builders/generic/README.md
+const slsaGenerator = "slsa-framework/slsa-github-generator"
+
+var releaseTag = regexp.MustCompile(`^v\d+\.\d+\.\d+$`)
+
 // reusable adds the edge for a job that calls another workflow.
 func (a *analyzer) reusable(w *workflow.Workflow, j *workflow.Job, jk string) {
 	if j.Uses == "" {
@@ -369,6 +377,9 @@ func (a *analyzer) reusable(w *workflow.Workflow, j *workflow.Job, jk string) {
 		if fullSHA.MatchString(u.ref) {
 			e.Grants, e.Reason = graph.None, "pinned to a commit"
 			e.Props["pinned"], e.Props["pin"] = true, "sha"
+		}
+		if u.slug() == slsaGenerator && releaseTag.MatchString(u.ref) {
+			e.Props["tag_only"] = true
 		}
 		a.g.AddEdge(e)
 		a.gap(w.Path, j.UsesLine, "steps inside the reusable workflow %s are in another repository and were not read", j.Uses)
@@ -489,6 +500,11 @@ func (a *analyzer) nested(w *workflow.Workflow, jk string, outer uses, s *flatSt
 		e.Evidence = append(a.ev(s.file, s.UsesLine), from)
 		e.Props["nested"], e.Props["via"] = true, strings.TrimPrefix(outer.key(), "action:")
 		e.Props["discriminator"] = outer.key()
+		// An unpinned action that calls another part of its own repository is one
+		// problem, not two.
+		if c.kind == usesRemote && c.slug() == outer.slug() && !fullSHA.MatchString(outer.ref) {
+			e.Props["same_source"] = true
+		}
 		a.g.AddEdge(e)
 		if c.kind == usesRemote {
 			a.nested(w, jk, c, s, depth+1, seen)

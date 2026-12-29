@@ -17,6 +17,7 @@ finding contains f if {
 	not e.props.pinned
 	not e.props.container
 	not e.props.nested
+	not e.props.tag_only
 	f := {"edge": e.id, "message": sprintf("%s can change without a change in this repository", [e.props.uses])}
 }
 
@@ -27,5 +28,15 @@ finding contains f if {
 	e.props.third_party
 	not e.props.pinned
 	e.props.nested
+	not e.props.same_source
 	f := {"edge": e.id, "message": sprintf("%s calls %s, which is not pinned", [e.props.via, e.props.uses])}
+}
+
+# Some reusable workflows refuse to run when they are called by commit.
+finding contains f if {
+	some e in input.edges
+	e.kind == "uses_action"
+	e.props.third_party
+	e.props.tag_only
+	f := {"edge": e.id, "note": true, "message": sprintf("%s has to be used by tag, its project does not allow commits here", [e.props.uses])}
 }
