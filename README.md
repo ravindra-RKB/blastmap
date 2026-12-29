@@ -1,9 +1,74 @@
 # BlastMap
 
-**If this action, dependency or account is compromised, what can the attacker reach?**
+### One hacked GitHub Action. How far can the attacker get?
 
-BlastMap reads the GitHub Actions workflows of a repo or a whole organization, builds a graph, and shows the path an
-attacker would take, with a file and line for every step. Then it can prepare the pull request that breaks the path.
+[![CI](https://github.com/ravindra-RKB/blastmap/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ravindra-RKB/blastmap/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/ravindra-RKB/blastmap)](https://github.com/ravindra-RKB/blastmap/releases)
+[![Licence](https://img.shields.io/badge/licence-Apache--2.0-blue)](LICENSE)
+
+BlastMap reads the GitHub Actions workflows of a repo or a whole organization. It shows the **path an attacker would take**,
+from one compromised action to your secrets, your packages and your production, with a file and a line for every step.
+Then it prepares the pull request that breaks the path.
+
+![BlastMap finds an unpinned action, shows everything it can reach, opens the fix and checks again](docs/images/demo.gif)
+
+*36 seconds from the running app, with the waiting times cut. The organization `acme` is made up and comes from a fake GitHub, so you can
+[run the same demo](#the-web-app-with-a-demo-organization) on your computer.*
+
+## The problem
+
+Many projects run code from strangers when they build and publish:
+
+```yaml
+- uses: cool-actions/publish-helper@v3   # who can change what "v3" means?
+```
+
+The owner of that action can move the tag `v3` to other code at any time, and so can anybody who takes over the account. This
+really happened: in March 2025 an attacker changed the tags of `tj-actions/changed-files` (CVE-2025-30066).
+
+A linter tells you that the action is not pinned. BlastMap tells you **what happens next**:
+
+```mermaid
+flowchart LR
+  A["Action<br/>publish-helper@v3"] -->|runs in| B["Job<br/>release.yml"]
+  B -->|receives| C["Secret<br/>NPM_TOKEN"]
+  C -.->|publishes| D["Package<br/>@acme/sdk"]
+  D -->|is installed by| E["Repo<br/>acme/web"]
+  E -->|deploys to| F["production"]
+  style A fill:#b83c0e,color:#fff,stroke:#b83c0e
+  style F fill:#9b1239,color:#fff,stroke:#9b1239
+```
+
+Solid arrows are **confirmed**: a file or an API response states them. Dashed arrows are **inferred**: a conclusion, with the
+reason next to it. What could not be analyzed is listed too, instead of being skipped silently.
+
+## What you can do with it
+
+| | |
+|---|---|
+| **See the path** | Every finding shows its steps, its proof and why it got its score |
+| **Measure the damage** | Ask what one action, package or person can reach, or who can reach one secret |
+| **Fix it** | BlastMap shows the exact change first, and opens a pull request only after you approve it |
+| **Review what matters** | Open pull requests are ranked by the risk that they add |
+| **Keep it private** | The main GitHub App can only read, and people see only the repos that GitHub lets them see |
+
+## Try it
+
+### One repo, in one minute
+
+Download the program for your system from the [latest release](https://github.com/ravindra-RKB/blastmap/releases/latest)
+and unpack it. You need no account and no server. Then scan a folder or a public repo:
+
+```powershell
+.\blastmap.exe scan cli/cli
+```
+
+This takes about 10 seconds. `cli/cli` had no findings when this was written, so try one of your own repos next. On Linux
+and macOS it is `./blastmap scan cli/cli`. The checksums are signed, and
+[RELEASE.md](docs/RELEASE.md#how-users-check-a-download) shows how to check a download. You can also build it with
+[Go](https://go.dev/dl/) 1.27: `go build -o bin/ ./cmd/blastmap`
+
+This is a real result for the two example repos in [testdata](testdata/repos):
 
 ```text
 $ blastmap scan testdata/repos/vulnerable-release testdata/repos/consumer
@@ -21,49 +86,37 @@ HIGH 48  secret-exposed-to-unpinned-action  local/vulnerable-release .github/wor
       -> receives AWS_DEPLOY_KEY  local/consumer .github/workflows/ci.yml:15
 ```
 
-Every step says **confirmed** (a file or an API response states it) or **inferred** (a conclusion, with the reason). What
-could not be analyzed is listed too, instead of being skipped silently.
+### The web app, with a demo organization
 
-## Try it
-
-One repo, no server and no account. Download the program from the
-[releases](https://github.com/ravindra-RKB/blastmap/releases) ([check the signature](docs/RELEASE.md#how-users-check-a-download)),
-or build it with [Go](https://go.dev/dl/) 1.27:
-
-```powershell
-go build -o bin/ ./cmd/blastmap
-```
-
-```powershell
-.\bin\blastmap.exe scan .
-```
-
-```powershell
-.\bin\blastmap.exe scan cli/cli
-```
-
-The web UI with a made-up organization. You need Docker. Then open <http://localhost:8080>, click "Sign in with GitHub" and
-pick `dev-amir`. This talks to a fake GitHub on your computer, not to github.com.
+You need Docker. The first build takes a few minutes.
 
 ```powershell
 docker compose --profile demo up --build -d
 ```
 
+Then open <http://localhost:8080>, click "Sign in with GitHub" and pick `dev-amir`. This talks to a fake GitHub on your
+computer, not to github.com. [DEMO.md](docs/DEMO.md) is a tour of two minutes, and [SETUP.md](docs/SETUP.md) connects your own
+organization.
+
+## A closer look
+
+These pictures show a test organization on the real GitHub, with planted problems.
+
+**The path, its proof and the reasons for its score**
+
 ![An attack path with its proof and the reasons for its score](docs/images/path.jpg)
 
-What can this one action reach? Dashed lines are inferred, so BlastMap is less sure about them:
+**Everything that one action can reach**
 
 ![Everything that a compromised softprops/action-gh-release@v2 can reach](docs/images/explore.jpg)
 
-Which open pull request adds risk, and who does it wait for?
+**Which open pull request adds risk, and who does it wait for?**
 
 ![The review queue, with the riskiest pull request opened](docs/images/reviews.jpg)
 
-*The pictures show a test organization on GitHub with planted problems. `softprops/action-gh-release` is only an example of an
-action that is not pinned, nothing is known to be wrong with it. The tags of `tj-actions/changed-files` really were changed by an
-attacker in March 2025 (CVE-2025-30066).*
+*`softprops/action-gh-release` is only an example of an action that is not pinned, nothing is known to be wrong with it.*
 
-## What it does
+## Commands
 
 | Command | |
 |---|---|
@@ -74,14 +127,6 @@ attacker in March 2025 (CVE-2025-30066).*
 | `blastmap diff npm <package> <old> <new>` | What does a new version add: install scripts, network, processes, hidden code, maintainers? |
 | `blastmap review <owner/repo>` | Ranks open pull requests by the risk they add, and shows who each one waits for |
 | `blastmap serve`, `blastmap worker` | Web UI and sync for an organization, through a read-only GitHub App |
-
-## Is this new?
-
-Mostly not. For linting workflows [zizmor](https://docs.zizmor.sh/) has more rules, for identities in an organization
-[BloodHound](https://bloodhound.specterops.io/) goes deeper, and [Socket](https://socket.dev/) knows far more about packages.
-BlastMap's own part is the path that connects them: from one action or account, through secrets and publishing, to the repos
-that install the package, with proof for each step. [RESEARCH.md](docs/RESEARCH.md) has the comparison, and
-[EVALUATION.md](docs/EVALUATION.md) says how often it was wrong on public repos.
 
 ## How it is built
 
@@ -101,11 +146,13 @@ flowchart LR
 
 One Go binary, PostgreSQL for the server, React for the UI. The CLI and the server use the same parsers, rules and scores.
 
-## Documents
+## Is this new?
 
-[Demo in two minutes](docs/DEMO.md) · [Setup](docs/SETUP.md) · [GitHub Apps and permissions](docs/GITHUB_APP.md) · [Rules and score](docs/RULES.md) ·
-[Design](docs/DESIGN.md) · [Threat model](docs/THREAT_MODEL.md) · [Evaluation](docs/EVALUATION.md) ·
-[Hard decisions explained](docs/HARD_DECISIONS.md) · [All decisions](docs/DECISIONS.md) · [Release](docs/RELEASE.md)
+Mostly not. For linting workflows [zizmor](https://docs.zizmor.sh/) has more rules, for identities in an organization
+[BloodHound](https://bloodhound.specterops.io/) goes deeper, and [Socket](https://socket.dev/) knows far more about packages.
+BlastMap's own part is the path that connects them: from one action or account, through secrets and publishing, to the repos
+that install the package, with proof for each step. [RESEARCH.md](docs/RESEARCH.md) has the comparison, and
+[EVALUATION.md](docs/EVALUATION.md) says how often it was wrong on public repos.
 
 ## What was tested, and what was not
 
@@ -128,6 +175,12 @@ One Go binary, PostgreSQL for the server, React for the UI. The CLI and the serv
 - When GitHub takes access away from a person, BlastMap can show the old data for up to 5 minutes.
 - There is no limit on requests per user. Put a rate limit in the reverse proxy.
 - `diff npm` looks for known patterns. It was tested with hostile archives made for the tests, not with real malware.
+
+## Documents
+
+[Demo in two minutes](docs/DEMO.md) · [Setup](docs/SETUP.md) · [GitHub Apps and permissions](docs/GITHUB_APP.md) · [Rules and score](docs/RULES.md) ·
+[Design](docs/DESIGN.md) · [Threat model](docs/THREAT_MODEL.md) · [Evaluation](docs/EVALUATION.md) ·
+[Hard decisions explained](docs/HARD_DECISIONS.md) · [All decisions](docs/DECISIONS.md) · [Release](docs/RELEASE.md)
 
 ## Licence
 
