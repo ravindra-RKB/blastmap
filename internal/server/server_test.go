@@ -477,6 +477,20 @@ func TestLogin(t *testing.T) {
 	if code, _ := v.do("GET", "/auth/callback?code=x&state=wrong", ""); code != 400 {
 		t.Errorf("callback with a wrong state: %d", code)
 	}
+	// Another name of the same server leads to the configured one, but only
+	// once, because a proxy may change the name on every request.
+	for path, want := range map[string]string{"/auth/login": e.url + "/auth/login?moved=1", "/auth/login?moved=1": e.cfg.WebURL + "/login/oauth/authorize?"} {
+		req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, e.url+path, nil)
+		req.Host = "evil.example"
+		resp, err := v.c.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		if to := resp.Header.Get("Location"); !strings.HasPrefix(to, want) || strings.Contains(to, "evil") {
+			t.Errorf("%s leads to %s", path, to)
+		}
+	}
 }
 
 // When GitHub takes access away, BlastMap follows after AccessTTL at the latest.

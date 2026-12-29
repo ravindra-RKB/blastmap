@@ -77,6 +77,14 @@ func (a *Auth) redirectURL() string { return a.cfg.URL + "/auth/callback" }
 
 // Login sends the browser to GitHub.
 func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
+	// GitHub sends the browser back to the configured address. Somebody who
+	// opened another name of this server, such as 127.0.0.1 instead of
+	// localhost, would come back without the cookie, so the login starts there.
+	// Once is enough: behind a proxy the names may never be equal.
+	if u, err := url.Parse(a.cfg.URL); err == nil && !strings.EqualFold(u.Host, r.Host) && !r.URL.Query().Has("moved") {
+		http.Redirect(w, r, a.cfg.URL+"/auth/login?moved=1", http.StatusFound)
+		return
+	}
 	state := base64.RawURLEncoding.EncodeToString(random(24))
 	verifier := base64.RawURLEncoding.EncodeToString(random(32))
 	sum := sha256.Sum256([]byte(verifier))
