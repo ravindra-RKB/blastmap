@@ -24,3 +24,5 @@ updates:
     directory: /
     schedule: {interval: monthly}
     groups: {all: {patterns: ["*"]}}
+    # A new major version of PostgreSQL does not open the data of the old one.
+    ignore: [{dependency-name: postgres, update-types: ["version-update:semver-major"]}]
