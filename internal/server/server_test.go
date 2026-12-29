@@ -75,6 +75,7 @@ type env struct {
 	w   *jobs.Worker
 	log *safeBuffer
 	cfg *config.Config
+	dep server.Deps
 }
 
 // setup starts the fake GitHub with two unrelated orgs, acme and rival, syncs
@@ -120,7 +121,8 @@ func setup(t *testing.T) *env {
 		Fixer:         &config.App{ClientID: "app-2", Key: ghapi.Secret(keyPEM)},
 		WebhookSecret: "hook-secret", EncryptionKey: bytes.Repeat([]byte{7}, 32), URL: e.url, APIURL: gh.URL, WebURL: gh.URL,
 	}
-	h, err := server.New(server.Deps{Config: e.cfg, Store: e.st, App: app, Log: log})
+	e.dep = server.Deps{Config: e.cfg, Store: e.st, App: app, Log: log}
+	h, err := server.New(e.dep)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -545,25 +547,61 @@ func TestTokenRefresh(t *testing.T) {
 	if err := e.st.Pool.QueryRow(context.Background(), "SELECT token_expires_at FROM sessions").Scan(&left); err != nil || time.Until(left) < time.Hour {
 		t.Errorf("the token was not renewed: %v %v", left, err)
 	}
-	// A refresh token works only once, but a browser sends several requests.
-	if _, err := e.st.Pool.Exec(context.Background(), "UPDATE sessions SET token_expires_at = now()"); err != nil {
+	expire := func() {
+		if _, err := e.st.Pool.Exec(context.Background(), "UPDATE sessions SET token_expires_at = now()"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A preview asks GitHub again, whatever is cached.
+	preview := func(p *person) (int, string) {
+		return p.do("POST", "/api/orgs/acme/fixes/preview", `{"repo":"acme/docs","pin":true}`)
+	}
+
+	// A refresh token works only once, but a browser sends several requests, and
+	// they can end up at different servers.
+	h, err := server.New(e.dep)
+	if err != nil {
 		t.Fatal(err)
 	}
-	codes := make(chan string, 8)
-	for i := range 8 {
-		go func() {
-			path, body, method := "/api/me", "", "GET"
-			if i%2 == 0 { // this one asks GitHub again, whatever is cached
-				path, body, method = "/api/orgs/acme/fixes/preview", `{"repo":"acme/docs","pin":true}`, "POST"
-			}
-			code, text := olivia.do(method, path, body)
-			codes <- fmt.Sprint(code, " ", text)
-		}()
-	}
-	for range 8 {
-		if got := <-codes; strings.HasPrefix(got, "401") || strings.HasPrefix(got, "500") {
-			t.Errorf("a parallel request failed: %s", got)
+	second := httptest.NewServer(h)
+	defer second.Close()
+	e2 := *e
+	e2.url = second.URL
+	for range 5 {
+		expire()
+		codes := make(chan string, 8)
+		for i := range 8 {
+			go func() {
+				p := olivia
+				if i%2 == 0 {
+					p = &person{&e2, olivia.c}
+				}
+				code, text := preview(p)
+				codes <- fmt.Sprint(code, " ", text)
+			}()
 		}
+		for range 8 {
+			// 429 only means that too many previews run at the same time.
+			if got := <-codes; !strings.HasPrefix(got, "200") && !strings.HasPrefix(got, "429") {
+				t.Errorf("a parallel request failed: %s", got)
+			}
+		}
+	}
+
+	// An outage of GitHub is not a reason to sign in again.
+	expire()
+	e.gh.Fail(fakegithub.Failure{Path: "/login/oauth/access_token", Status: 503, Times: 1})
+	if code, body := preview(olivia); code != 500 {
+		t.Errorf("during the outage: %d %s", code, body)
+	}
+	if code, body := preview(olivia); code != 200 {
+		t.Errorf("after the outage: %d %s", code, body)
+	}
+	// A refresh token that GitHub does not accept ends it.
+	expire()
+	e.gh.Fail(fakegithub.Failure{Path: "/login/oauth/access_token", Status: 200, Body: `{"error": "bad_refresh_token"}`, Times: 1})
+	if code, body := preview(olivia); code != 401 {
+		t.Errorf("a refused refresh token: %d %s", code, body)
 	}
 }
 

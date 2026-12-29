@@ -165,6 +165,26 @@ func (q *Queries) SessionByHash(ctx context.Context, idHash []byte) (Session, er
 	return i, err
 }
 
+const sessionForUpdate = `-- name: SessionForUpdate :one
+SELECT id_hash, github_id, login, access_token, refresh_token, token_expires_at, created_at, expires_at FROM sessions WHERE id_hash = $1 AND expires_at > now() FOR UPDATE
+`
+
+func (q *Queries) SessionForUpdate(ctx context.Context, idHash []byte) (Session, error) {
+	row := q.db.QueryRow(ctx, sessionForUpdate, idHash)
+	var i Session
+	err := row.Scan(
+		&i.IDHash,
+		&i.GithubID,
+		&i.Login,
+		&i.AccessToken,
+		&i.RefreshToken,
+		&i.TokenExpiresAt,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+	)
+	return i, err
+}
+
 const updateSessionTokens = `-- name: UpdateSessionTokens :exec
 UPDATE sessions SET access_token = $2, refresh_token = $3, token_expires_at = $4 WHERE id_hash = $1
 `

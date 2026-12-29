@@ -5,6 +5,9 @@ VALUES ($1, $2, $3, $4, $5, $6, $7);
 -- name: SessionByHash :one
 SELECT * FROM sessions WHERE id_hash = $1 AND expires_at > now();
 
+-- name: SessionForUpdate :one
+SELECT * FROM sessions WHERE id_hash = $1 AND expires_at > now() FOR UPDATE;
+
 -- name: UpdateSessionTokens :exec
 UPDATE sessions SET access_token = $2, refresh_token = $3, token_expires_at = $4 WHERE id_hash = $1;
 

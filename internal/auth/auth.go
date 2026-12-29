@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"golang.org/x/sync/singleflight"
 
 	"blastmap/internal/config"
 	"blastmap/internal/ghapi"
@@ -38,6 +39,8 @@ type Auth struct {
 	seal  *Sealer
 	log   *slog.Logger
 	http  *http.Client
+
+	renewals singleflight.Group // by session
 
 	mu     sync.Mutex
 	access map[int64]*access // by GitHub user id
@@ -194,7 +197,7 @@ func (a *Auth) exchange(ctx context.Context, form url.Values) (*tokens, error) {
 		return nil, fmt.Errorf("GitHub's answer to the login is not JSON (status %d)", resp.StatusCode)
 	}
 	if out.AccessToken == "" {
-		return nil, fmt.Errorf("GitHub refused the login: %.60q", out.Error)
+		return nil, fmt.Errorf("%w: %.60q", errRefused, out.Error)
 	}
 	t := &tokens{access: ghapi.Secret(out.AccessToken), refresh: ghapi.Secret(out.RefreshToken)}
 	if out.ExpiresIn > 0 {
@@ -213,6 +216,11 @@ type Session struct {
 
 // ErrNoSession means that the person has to sign in.
 var ErrNoSession = errors.New("not signed in")
+
+var (
+	errRefused = errors.New("GitHub refused the login")
+	errSealed  = errors.New("a stored token could not be decrypted")
+)
 
 // Session reads the cookie of a request.
 func (a *Auth) Session(r *http.Request) (*Session, error) {
@@ -246,35 +254,68 @@ func (a *Auth) Logout(w http.ResponseWriter, r *http.Request) {
 func (a *Auth) open(ctx context.Context, s *Session, data []byte, column string) (ghapi.Secret, error) {
 	t, err := a.seal.Open(data, place(s.row.IDHash, column))
 	if err != nil {
-		a.log.Warn("a session could not be decrypted and was ended", "login", s.Login)
-		return "", errors.Join(ErrNoSession, a.store.DeleteSession(ctx, s.row.IDHash))
+		return "", a.end(ctx, s)
 	}
 	return t, nil
 }
 
+func (a *Auth) end(ctx context.Context, s *Session) error {
+	a.log.Warn("a session could not be decrypted and was ended", "login", s.Login)
+	return errors.Join(ErrNoSession, a.store.DeleteSession(ctx, s.row.IDHash))
+}
+
+func stale(row db.Session) bool {
+	return row.TokenExpiresAt != nil && time.Until(*row.TokenExpiresAt) <= 2*time.Minute
+}
+
 // token returns a valid user token and renews it when it is about to expire.
+//
+// A refresh token works once, but a browser sends several requests at a time.
+// The first one renews the token and the others wait for it: renewals joins the
+// requests of this process, and a row lock those of other processes.
 func (a *Auth) token(ctx context.Context, s *Session) (ghapi.Secret, error) {
-	h := s.row.IDHash
-	if s.row.TokenExpiresAt == nil || time.Until(*s.row.TokenExpiresAt) > 2*time.Minute {
-		return a.open(ctx, s, s.row.AccessToken, "access")
-	}
-	if s.row.RefreshToken == nil {
-		return "", ErrNoSession
-	}
-	old, err := a.open(ctx, s, s.row.RefreshToken, "refresh")
-	if err != nil {
-		return "", err
-	}
-	t, err := a.exchange(ctx, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {old.Reveal()}})
-	if err != nil {
-		// A refresh token works once. Perhaps a parallel request just used it.
-		if row, rerr := a.store.SessionByHash(ctx, h); rerr == nil && row.TokenExpiresAt != nil && row.TokenExpiresAt.After(*s.row.TokenExpiresAt) {
-			s.row = row
-			return a.open(ctx, s, row.AccessToken, "access")
+	if stale(s.row) {
+		row, err, _ := a.renewals.Do(string(s.row.IDHash), func() (any, error) {
+			// The others still need the token when this visitor goes away.
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+			defer cancel()
+			return a.renew(ctx, s.row.IDHash)
+		})
+		if errors.Is(err, errSealed) {
+			return "", a.end(ctx, s)
+		} else if err != nil {
+			return "", err
 		}
-		return "", errors.Join(ErrNoSession, err)
+		s.row = row.(db.Session) //nolint:forcetypeassert // renew returns nothing else
 	}
-	return t.access, a.store.UpdateSessionTokens(ctx, db.UpdateSessionTokensParams{
-		IDHash: h, AccessToken: a.seal.Seal(t.access, place(h, "access")), RefreshToken: a.sealOptional(t.refresh, place(h, "refresh")), TokenExpiresAt: t.expires,
+	return a.open(ctx, s, s.row.AccessToken, "access")
+}
+
+func (a *Auth) renew(ctx context.Context, h []byte) (row db.Session, err error) {
+	err = a.store.Tx(ctx, func(q *db.Queries) error {
+		if row, err = q.SessionForUpdate(ctx, h); errors.Is(err, pgx.ErrNoRows) {
+			return ErrNoSession
+		} else if err != nil || !stale(row) {
+			return err // when it is not stale, somebody else has just renewed it
+		}
+		if row.RefreshToken == nil {
+			return ErrNoSession
+		}
+		old, err := a.seal.Open(row.RefreshToken, place(h, "refresh"))
+		if err != nil {
+			return errSealed
+		}
+		t, err := a.exchange(ctx, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {old.Reveal()}})
+		if errors.Is(err, errRefused) {
+			return errors.Join(ErrNoSession, err)
+		} else if err != nil {
+			return err
+		}
+		row.AccessToken, row.RefreshToken = a.seal.Seal(t.access, place(h, "access")), a.sealOptional(t.refresh, place(h, "refresh"))
+		row.TokenExpiresAt = t.expires
+		return q.UpdateSessionTokens(ctx, db.UpdateSessionTokensParams{
+			IDHash: h, AccessToken: row.AccessToken, RefreshToken: row.RefreshToken, TokenExpiresAt: row.TokenExpiresAt,
+		})
 	})
+	return row, err
 }
