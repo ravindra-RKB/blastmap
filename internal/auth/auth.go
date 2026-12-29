@@ -106,25 +106,37 @@ func (a *Auth) Callback(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, a.cookie(stateCookie, "", "/auth", 0))
 	c, err := r.Cookie(stateCookie)
 	if err != nil {
-		http.Error(w, "The login took too long or cookies are blocked. Please try again.", http.StatusBadRequest)
+		page(w, http.StatusBadRequest, "The login took too long or cookies are blocked. Please try again.")
 		return
 	}
 	state, verifier, _ := strings.Cut(c.Value, ".")
 	q := r.URL.Query()
 	if state == "" || subtle.ConstantTimeCompare([]byte(state), []byte(q.Get("state"))) != 1 {
-		http.Error(w, "The login was started somewhere else. Please try again.", http.StatusBadRequest)
+		page(w, http.StatusBadRequest, "The login was started somewhere else. Please try again.")
+		return
+	}
+	if q.Get("error") == "access_denied" {
+		page(w, http.StatusForbidden, "The login was cancelled on GitHub.")
 		return
 	}
 	if q.Get("error") != "" || q.Get("code") == "" {
-		http.Error(w, "GitHub did not confirm the login.", http.StatusForbidden)
+		page(w, http.StatusForbidden, "GitHub did not confirm the login.")
 		return
 	}
 	if err := a.signIn(w, r, q.Get("code"), verifier); err != nil {
 		a.log.Error("login", "error", err)
-		http.Error(w, "The login failed. Please try again.", http.StatusBadGateway)
+		page(w, http.StatusBadGateway, "The login failed. Please try again.")
 		return
 	}
 	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+// page answers somebody who came back from GitHub without a login, with a way
+// back to the start. The text never comes from the request.
+func page(w http.ResponseWriter, status int, text string) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	_, _ = io.WriteString(w, `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>BlastMap</title><p>`+text+`</p><p><a href="/">Back to BlastMap</a></p></html>`)
 }
 
 func (a *Auth) signIn(w http.ResponseWriter, r *http.Request, code, verifier string) error {

@@ -533,6 +533,35 @@ func TestLogin(t *testing.T) {
 	}
 }
 
+// Somebody who clicks Cancel on GitHub comes back without a code.
+func TestCancelledLogin(t *testing.T) {
+	e := setup(t)
+	v := e.visitor()
+	v.c.CheckRedirect = func(req *http.Request, _ []*http.Request) error {
+		if strings.HasPrefix(req.URL.String(), e.cfg.WebURL) {
+			q := req.URL.Query()
+			q.Set("cancel", "1")
+			req.URL.RawQuery = q.Encode()
+		}
+		return nil
+	}
+	code, body := v.do("GET", "/auth/login", "")
+	if code != 403 || !strings.Contains(body, "cancelled") || !strings.Contains(body, `<a href="/">`) {
+		t.Errorf("%d %s", code, body)
+	}
+	if strings.Contains(body, "denied your application") {
+		t.Error("the page repeats text from the address")
+	}
+	if code, _ := v.do("GET", "/api/me", ""); code != 401 {
+		t.Errorf("signed in after a cancelled login: %d", code)
+	}
+	var sessions int
+	if err := e.st.Pool.QueryRow(t.Context(), "SELECT count(*) FROM sessions").Scan(&sessions); err != nil || sessions != 0 {
+		t.Errorf("%d sessions, %v", sessions, err)
+	}
+	e.login("olivia") // the next try works
+}
+
 // When GitHub takes access away, BlastMap follows after AccessTTL at the latest.
 // A new login asks GitHub again, which is what this test uses.
 func TestLostAccess(t *testing.T) {

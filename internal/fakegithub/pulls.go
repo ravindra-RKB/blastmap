@@ -156,6 +156,15 @@ func (s *Server) oauthRoutes() {
 			http.Error(w, "unknown client or bad redirect_uri", http.StatusBadRequest)
 			return
 		}
+		sep := "?"
+		if strings.Contains(back, "?") {
+			sep = "&"
+		}
+		state := "&state=" + escape(query(r.URL, "state"))
+		if query(r.URL, "cancel") != "" {
+			http.Redirect(w, r, back+sep+"error=access_denied&error_description=The+user+has+denied+your+application+access."+state, http.StatusFound) //nolint:gosec // as below
+			return
+		}
 		login := query(r.URL, "login")
 		if login == "" {
 			loginPage(w, r, s)
@@ -168,11 +177,7 @@ func (s *Server) oauthRoutes() {
 		}
 		k := randomHex(10)
 		s.codes[k] = code{query(r.URL, "code_challenge"), a, u, back, s.now().Add(10 * time.Minute)}
-		sep := "?"
-		if strings.Contains(back, "?") {
-			sep = "&"
-		}
-		http.Redirect(w, r, back+sep+"code="+k+"&state="+escape(query(r.URL, "state")), http.StatusFound) //nolint:gosec // test server; real GitHub compares it with the registered address
+		http.Redirect(w, r, back+sep+"code="+k+state, http.StatusFound) //nolint:gosec // test server; real GitHub compares it with the registered address
 	})
 	s.mux.HandleFunc("POST /login/oauth/access_token", func(w http.ResponseWriter, r *http.Request) {
 		if err := r.ParseForm(); err != nil {

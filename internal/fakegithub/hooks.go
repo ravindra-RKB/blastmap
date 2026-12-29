@@ -112,6 +112,9 @@ func loginPage(w http.ResponseWriter, r *http.Request, s *Server) {
 		list = append(list, item{a.Login, "?" + q.Encode()})
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].Login < list[j].Login })
+	q := r.URL.Query()
+	q.Set("cancel", "1")
+	list = append(list, item{"Cancel", "?" + q.Encode()})
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_ = page1.Execute(w, list)
 }
