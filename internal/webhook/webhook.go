@@ -71,9 +71,34 @@ type payload struct {
 	SHA string `json:"sha"` // of a commit status
 }
 
+// Nearly all payloads are small. Anybody can send a body, and it has to be read
+// before its signature can be checked, so only a few large ones may be in
+// memory at the same time.
+const smallBody = 1 << 20
+
+func (h *Handler) read(w http.ResponseWriter, r *http.Request) ([]byte, error) {
+	src := http.MaxBytesReader(w, r.Body, MaxBody)
+	body, err := io.ReadAll(io.LimitReader(src, smallBody))
+	if err != nil || len(body) < smallBody {
+		return body, err
+	}
+	select {
+	case large <- struct{}{}:
+		defer func() { <-large }()
+	case <-time.After(10 * time.Second):
+		return nil, errors.New("too many large deliveries")
+	case <-r.Context().Done():
+		return nil, r.Context().Err()
+	}
+	rest, err := io.ReadAll(src)
+	return append(body, rest...), err
+}
+
+var large = make(chan struct{}, 4)
+
 // ServeHTTP implements http.Handler.
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxBody))
+	body, err := h.read(w, r)
 	if err != nil {
 		http.Error(w, "body is too large or incomplete", http.StatusRequestEntityTooLarge)
 		return

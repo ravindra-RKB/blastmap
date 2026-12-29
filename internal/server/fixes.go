@@ -120,7 +120,8 @@ func (s *server) openFix(r *request) (any, error) {
 	if err := s.Store.InsertFixPull(ctx, db.InsertFixPullParams{
 		OrgID: r.org.ID, RepoID: c.row.ID, Number: int32(pr.Number), BaseSha: c.base, ChangeHash: hash, Edits: int32(len(c.plan.Edits)), ApprovedBy: r.session.Login, //nolint:gosec // small numbers
 	}); err != nil {
-		return nil, err
+		// The pull request exists, so this must not look like a failure.
+		s.Log.Error("fix pull request not recorded", "repo", c.repo.FullName, "number", pr.Number, "error", err)
 	}
 	return map[string]any{"number": pr.Number, "url": fmt.Sprintf("%s/%s/pull/%d", s.Config.WebURL, c.repo.FullName, pr.Number)}, nil
 }

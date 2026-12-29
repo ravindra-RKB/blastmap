@@ -267,6 +267,11 @@ func (a *Auth) token(ctx context.Context, s *Session) (ghapi.Secret, error) {
 	}
 	t, err := a.exchange(ctx, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {old.Reveal()}})
 	if err != nil {
+		// A refresh token works once. Perhaps a parallel request just used it.
+		if row, rerr := a.store.SessionByHash(ctx, h); rerr == nil && row.TokenExpiresAt != nil && row.TokenExpiresAt.After(*s.row.TokenExpiresAt) {
+			s.row = row
+			return a.open(ctx, s, row.AccessToken, "access")
+		}
 		return "", errors.Join(ErrNoSession, err)
 	}
 	return t.access, a.store.UpdateSessionTokens(ctx, db.UpdateSessionTokensParams{

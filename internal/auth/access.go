@@ -53,24 +53,33 @@ func (a *Auth) Orgs(ctx context.Context, s *Session) ([]Org, error) {
 		c = &access{done: make(chan struct{})}
 		a.access[s.UserID] = c
 		a.mu.Unlock()
-		// The result is shared, so one closed browser tab must not cancel it.
-		lctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 60*time.Second)
-		defer cancel()
-		orgs, err := a.loadOrgs(lctx, s)
-		a.mu.Lock()
-		c.orgs, c.err, c.at = orgs, err, time.Now()
-		if err != nil && a.access[s.UserID] == c {
-			delete(a.access, s.UserID) // ask again next time
-		}
-		close(c.done)
+		a.fill(ctx, s, c)
+	} else {
+		a.mu.Unlock()
 	}
-	a.mu.Unlock()
 	select {
 	case <-c.done:
 		return c.orgs, c.err
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
+}
+
+func (a *Auth) fill(ctx context.Context, s *Session, c *access) {
+	// The result is shared, so one closed browser tab must not cancel it.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 60*time.Second)
+	defer cancel()
+	orgs, err := []Org(nil), errors.New("the list of organizations could not be loaded") // stays after a panic
+	defer func() {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		c.orgs, c.err, c.at = orgs, err, time.Now()
+		if err != nil && a.access[s.UserID] == c {
+			delete(a.access, s.UserID) // ask again next time
+		}
+		close(c.done)
+	}()
+	orgs, err = a.loadOrgs(ctx, s)
 }
 
 // Org returns one org by login, or false when the person may not see it.

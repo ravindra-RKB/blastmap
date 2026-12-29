@@ -374,6 +374,15 @@ func TestWebhookChecks(t *testing.T) {
 			t.Errorf("%s: got %d, want %d", tt.name, got, tt.want)
 		}
 	}
+	// A push with many commits can be large. The limit is GitHub's own.
+	big := `{"action":"created","installation":{"id":1},"x":"` + strings.Repeat("a", 2<<20) + `"}`
+	if got := send(h, webhook.Sign(secret, []byte(big)), "72d3162e-cc78-11e3-81ab-4c9367dc0959", big); got != 202 {
+		t.Errorf("large body: got %d", got)
+	}
+	huge := strings.Repeat("a", webhook.MaxBody+1)
+	if got := send(h, webhook.Sign(secret, []byte(huge)), "72d3162e-cc78-11e3-81ab-4c9367dc0960", huge); got != 413 {
+		t.Errorf("huge body: got %d", got)
+	}
 	// Without a configured secret nothing is accepted.
 	if got := send(&webhook.Handler{Store: e.st, Log: slog.New(slog.DiscardHandler)}, webhook.Sign("", []byte(body)), id, body); got != 401 {
 		t.Errorf("empty secret: got %d", got)

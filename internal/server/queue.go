@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"runtime/debug"
 	"sync"
 	"time"
 
@@ -19,6 +20,8 @@ import (
 
 // queueTime limits one request. Results that arrive later are kept for the next one.
 const queueTime = 20 * time.Second
+
+const broken = "something went wrong; the server log has the details"
 
 type queueRow struct {
 	*pulls.Judged
@@ -74,6 +77,13 @@ func (s *server) queue(r *request) (any, error) {
 			continue
 		}
 		wg.Go(func() {
+			// Nothing else catches a panic here, and it would end the server.
+			defer func() {
+				if v := recover(); v != nil {
+					s.Log.Error("panic", "repo", p.Info.Repo, "number", p.Info.Number, "error", v, "stack", string(debug.Stack()))
+					j.Risk, j.Why = nil, broken
+				}
+			}()
 			select {
 			case slots <- struct{}{}:
 				defer func() { <-slots }()
@@ -89,7 +99,7 @@ func (s *server) queue(r *request) (any, error) {
 				j.Why = "working it out takes too long"
 			default:
 				s.Log.Error("judge pull request", "repo", p.Info.Repo, "number", p.Info.Number, "error", err)
-				j.Why = "something went wrong; the server log has the details"
+				j.Why = broken
 			}
 		})
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"strings"
 	"sync"
 	"time"
@@ -144,13 +145,18 @@ func (c *cache[T]) get(ctx context.Context, key [32]byte, load func(context.Cont
 		// Shared between requests, so one closed tab must not cancel it.
 		lctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 		defer cancel()
-		if it.value, it.err = load(lctx); it.err != nil {
-			c.mu.Lock()
-			if c.items[key] == it {
-				delete(c.items, key)
+		// A panic in load must not look like an empty result to the next request.
+		it.err = errors.New("the result could not be computed")
+		defer func() {
+			if it.err != nil {
+				c.mu.Lock()
+				if c.items[key] == it {
+					delete(c.items, key)
+				}
+				c.mu.Unlock()
 			}
-			c.mu.Unlock()
-		}
+		}()
+		it.value, it.err = load(lctx)
 	})
 	return it.value, it.err
 }

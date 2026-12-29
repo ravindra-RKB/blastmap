@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -543,6 +544,26 @@ func TestTokenRefresh(t *testing.T) {
 	var left time.Time
 	if err := e.st.Pool.QueryRow(context.Background(), "SELECT token_expires_at FROM sessions").Scan(&left); err != nil || time.Until(left) < time.Hour {
 		t.Errorf("the token was not renewed: %v %v", left, err)
+	}
+	// A refresh token works only once, but a browser sends several requests.
+	if _, err := e.st.Pool.Exec(context.Background(), "UPDATE sessions SET token_expires_at = now()"); err != nil {
+		t.Fatal(err)
+	}
+	codes := make(chan string, 8)
+	for i := range 8 {
+		go func() {
+			path, body, method := "/api/me", "", "GET"
+			if i%2 == 0 { // this one asks GitHub again, whatever is cached
+				path, body, method = "/api/orgs/acme/fixes/preview", `{"repo":"acme/docs","pin":true}`, "POST"
+			}
+			code, text := olivia.do(method, path, body)
+			codes <- fmt.Sprint(code, " ", text)
+		}()
+	}
+	for range 8 {
+		if got := <-codes; strings.HasPrefix(got, "401") || strings.HasPrefix(got, "500") {
+			t.Errorf("a parallel request failed: %s", got)
+		}
 	}
 }
 
