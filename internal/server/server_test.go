@@ -623,6 +623,65 @@ func TestTokenRefresh(t *testing.T) {
 	}
 }
 
+// A GitHub that does not answer must not take the database connections of
+// everybody else.
+func TestHangingRefresh(t *testing.T) {
+	e := setup(t)
+	people := []*person{e.login("olivia"), e.login("dev-amir"), e.login("dev-bea"), e.login("intern-kit")}
+	if _, err := e.st.Pool.Exec(context.Background(), "UPDATE sessions SET token_expires_at = now()"); err != nil {
+		t.Fatal(err)
+	}
+	small, err := store.Open(context.Background(), e.st.Pool.Config().ConnString()+"?pool_max_conns=3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer small.Close()
+	dep := e.dep
+	dep.Store = small
+	h, err := server.New(dep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+	e2 := *e
+	e2.url = srv.URL
+
+	hangs, answers, updated := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(updated)
+		e.gh.Update(func() { close(hangs); <-answers })
+	}()
+	<-hangs
+	codes := make(chan int, len(people))
+	for _, p := range people {
+		go func() {
+			code, _ := (&person{&e2, p.c}).do("GET", "/api/me", "")
+			codes <- code
+		}()
+	}
+	for start := time.Now(); small.Pool.Stat().AcquiredConns() < 2 && time.Since(start) < 10*time.Second; {
+		time.Sleep(10 * time.Millisecond)
+	}
+	time.Sleep(300 * time.Millisecond) // the others arrive as well
+	quick := &http.Client{Timeout: 5 * time.Second}
+	if resp, err := quick.Get(srv.URL + "/healthz"); err != nil {
+		t.Error("the server is stuck:", err)
+	} else {
+		_ = resp.Body.Close()
+		if resp.StatusCode != 200 {
+			t.Errorf("health: %d", resp.StatusCode)
+		}
+	}
+	close(answers)
+	<-updated
+	for range people {
+		if code := <-codes; code != 200 {
+			t.Errorf("after GitHub answered: %d", code)
+		}
+	}
+}
+
 func TestHeadersAndPages(t *testing.T) {
 	e := setup(t)
 	resp, err := http.Get(e.url + "/acme/findings")

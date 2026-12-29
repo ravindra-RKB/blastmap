@@ -41,6 +41,7 @@ type Auth struct {
 	http  *http.Client
 
 	renewals singleflight.Group // by session
+	renewing chan struct{}      // see maxRenewals
 
 	mu     sync.Mutex
 	access map[int64]*access // by GitHub user id
@@ -57,6 +58,7 @@ func New(cfg *config.Config, st *store.Store, log *slog.Logger) (*Auth, error) {
 	}
 	return &Auth{
 		cfg: cfg, store: st, seal: seal, log: log, http: &http.Client{Timeout: 20 * time.Second}, access: map[int64]*access{}, AccessTTL: 5 * time.Minute,
+		renewing: make(chan struct{}, maxRenewals),
 	}, nil
 }
 
@@ -264,6 +266,11 @@ func (a *Auth) end(ctx context.Context, s *Session) error {
 	return errors.Join(ErrNoSession, a.store.DeleteSession(ctx, s.row.IDHash))
 }
 
+// maxRenewals is how many tokens are renewed at the same time. Each renewal
+// keeps a database connection while it waits for GitHub, so without a limit a
+// GitHub that hangs would leave none for other requests.
+const maxRenewals = 2
+
 func stale(row db.Session) bool {
 	return row.TokenExpiresAt != nil && time.Until(*row.TokenExpiresAt) <= 2*time.Minute
 }
@@ -279,7 +286,13 @@ func (a *Auth) token(ctx context.Context, s *Session) (ghapi.Secret, error) {
 			// The others still need the token when this visitor goes away.
 			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 			defer cancel()
-			return a.renew(ctx, s.row.IDHash)
+			select {
+			case a.renewing <- struct{}{}:
+				defer func() { <-a.renewing }()
+				return a.renew(ctx, s.row.IDHash)
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
 		})
 		if errors.Is(err, errSealed) {
 			return "", a.end(ctx, s)
