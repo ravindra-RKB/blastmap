@@ -105,7 +105,7 @@ func (q *Queries) DeadJobs(ctx context.Context) ([]Job, error) {
 const enqueue = `-- name: Enqueue :execrows
 
 INSERT INTO jobs (kind, dedupe_key, payload, run_at)
-VALUES ($1, $2, $3, now() + make_interval(secs => $4::float8))
+VALUES ($1, $2, $3, now() + make_interval(secs => CASE WHEN $4::float8 > 0 THEN $4::float8 ELSE -60 END))
 ON CONFLICT (dedupe_key) WHERE state = 'queued' DO NOTHING
 `
 
@@ -117,7 +117,8 @@ type EnqueueParams struct {
 }
 
 // All times in this table come from the clock of the database. The clock of a
-// worker can be some seconds off.
+// worker can be some seconds off. A job without delay is due since a minute, so
+// it is still ready when the clock of the database is set back a little.
 func (q *Queries) Enqueue(ctx context.Context, arg EnqueueParams) (int64, error) {
 	result, err := q.db.Exec(ctx, enqueue,
 		arg.Kind,
@@ -242,7 +243,7 @@ UPDATE jobs j SET
     state       = CASE WHEN w.waiting THEN 'done' ELSE 'queued' END,
     finished_at = CASE WHEN w.waiting THEN now() END,
     attempts    = j.attempts - $1::int,
-    run_at      = now() + make_interval(secs => $2::float8),
+    run_at      = now() + make_interval(secs => CASE WHEN $2::float8 > 0 THEN $2::float8 ELSE -60 END),
     last_error  = $3
 FROM (SELECT EXISTS (SELECT 1 FROM jobs q WHERE q.state = 'queued' AND q.dedupe_key = $4) AS waiting) w
 WHERE j.id = $5 AND j.lease_token = $6 AND j.state = 'running'

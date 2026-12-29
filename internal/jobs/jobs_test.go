@@ -111,6 +111,39 @@ func TestSameKeyWaitsOnceAndNeverOverlaps(t *testing.T) {
 	}
 }
 
+// The clock of a virtual machine is sometimes set back by some seconds. Work
+// that has no delay must not wait for the clock to catch up.
+func TestClockSetBack(t *testing.T) {
+	t.Parallel()
+	s := testdb.New(t)
+	setBack := func() {
+		t.Helper()
+		if _, err := s.Pool.Exec(context.Background(), "UPDATE jobs SET run_at = run_at + interval '5 seconds'"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runs := 0
+	w := worker(s, func(context.Context, json.RawMessage) error {
+		if runs++; runs == 1 {
+			return errors.New("try again")
+		}
+		return nil
+	})
+	add(t, s, "a")
+	for want := 1; want <= 2; want++ {
+		setBack()
+		if did, err := w.One(context.Background()); err != nil || !did || runs != want {
+			t.Fatalf("run %d: did %v, %v, %d runs", want, did, err, runs)
+		}
+	}
+	if err := jobs.Add(context.Background(), s.Queries, "t", "later", nil, 3*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if did, err := w.One(context.Background()); err != nil || did {
+		t.Errorf("a job with a delay ran at once: %v, %v", did, err)
+	}
+}
+
 func TestFailures(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
