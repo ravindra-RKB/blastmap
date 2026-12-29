@@ -17,7 +17,7 @@ archives:
     format_overrides:
       - goos: windows
         formats: [zip]
-    files: [README.md, docs/RULES.md, docs/SETUP.md, docs/GITHUB_APP.md, .env.example]
+    files: [LICENSE, README.md, docs/RULES.md, docs/SETUP.md, docs/GITHUB_APP.md, .env.example]
 checksum:
   name_template: checksums.txt
 # One signature over the checksums covers every file.

@@ -106,4 +106,8 @@ One Go binary, PostgreSQL for the server, React for the UI. The CLI and the serv
 ## State
 
 The CLI was tested on public repos. The server, the fix pull requests and the review page were tested only against the fake
-GitHub in this repo, not yet with a real GitHub App. There is no licence yet, so for now all rights are reserved.
+GitHub in this repo, not yet with a real GitHub App.
+
+## Licence
+
+[Apache License 2.0](LICENSE)

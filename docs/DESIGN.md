@@ -323,5 +323,5 @@ Short version. [THREAT_MODEL.md](THREAT_MODEL.md) has attackers, tests and what 
 |---|---|
 | Should branch protection reduce `can_write -> workflow`? It needs `administration: read` | No. The edge is `inferred` |
 | Should OIDC trust to AWS, GCP or Azure become nodes? | Not in the first version. Reported as "not analyzed" |
-| Licence | Not chosen. The owner must decide before publishing |
+| Licence | Answered by the owner: Apache-2.0 (D-041) |
 | Module path and GitHub owner | Module is named `blastmap` until a remote exists |

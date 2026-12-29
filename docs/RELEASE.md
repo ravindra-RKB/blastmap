@@ -4,7 +4,8 @@ Nothing here has been run on GitHub yet. `goreleaser release --snapshot` was run
 
 ## Once, before the first release
 
-1. Choose a licence and add `LICENSE`. Without one nobody may use the code.
+1. Add a file with the licences of the libraries inside the binary, and list it in `.goreleaser.yaml`. MIT, BSD and Apache-2.0
+   ask for that when a binary is passed on. **This file does not exist yet.**
 2. Create the GitHub repo and push. Then rename the Go module from `blastmap` to `github.com/<owner>/blastmap`
    (`go.mod` and all imports, and the `ldflags` in `.goreleaser.yaml`, `Dockerfile` and `scripts/build.sh`), if people
    should be able to use `go install`.

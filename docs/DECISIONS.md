@@ -164,3 +164,7 @@ that it did not write itself, instead of every edge that is "older".
 A refresh token of GitHub works once, so a renewal holds a lock on the session in the database while it asks GitHub. That keeps a
 database connection busy, and at most two of them per process may do so. The alternative, no lock, signed people out when two
 requests renewed at the same moment.
+
+### D-041 The licence is Apache-2.0
+Chosen by the owner. It lets anybody use and change the code, and it includes a patent grant, which MIT does not. The libraries inside
+the binary and the web UI use MIT, BSD or Apache-2.0, which all fit.

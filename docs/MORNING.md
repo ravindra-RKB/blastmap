@@ -64,7 +64,8 @@ docker build -t blastmap:local .
   surprises anyway.
 - **Never run on GitHub:** the CI workflows and the release workflow. They were checked with actionlint and BlastMap, and
   their commands were run on this computer.
-- **No signed release.** You asked for that. The config builds all six archives locally. Signing was not tried.
+- **No signed release.** You asked for that. The config builds all six archives locally. Signing was not tried. The
+  file with the licences of the libraries inside the binary is still missing, see [RELEASE.md](RELEASE.md).
 - **`scripts/demo-org.sh`** was tried only against a stand-in for `gh` and local folders.
 - **Fix pull requests** work only for organizations. For a personal account the page says that the app is not installed.
 - **BlastMap cannot see** branch protection, rulesets, cloud roles behind OIDC, and what a step computes at run time. It says so
@@ -114,18 +115,17 @@ Nine decisions are marked **[owner]** in [DECISIONS.md](DECISIONS.md). They are 
    Drive `C:` is also almost full (about 7 GB free). A part of that is from my Docker builds. `docker builder prune` removes
    the build cache, also that of your other projects, so I did not run it. The next build is slower afterwards.
 2. **Try the demo** above, and read [DECISIONS.md](DECISIONS.md), at least the entries with **[owner]**.
-3. **Choose a licence.** Without one nobody may use the code.
-4. **Make a test organization** on GitHub. Do not start with a real one. `scripts/demo-org.sh` can fill it with unsafe
+3. **Make a test organization** on GitHub. Do not start with a real one. `scripts/demo-org.sh` can fill it with unsafe
    example repos. It needs the [GitHub CLI](https://cli.github.com/) and Git Bash. It turns Actions off in them first.
-5. **Create the first GitHub App**, step by step in [GITHUB_APP.md](GITHUB_APP.md): nine read-only permissions. Turn the webhook
+4. **Create the first GitHub App**, step by step in [GITHUB_APP.md](GITHUB_APP.md): nine read-only permissions. Turn the webhook
    off for the first local test. Install it on the test organization.
-6. **Fill in the settings.** Copy the example, put the `.pem` file next to it, and enter the values yourself:
+5. **Fill in the settings.** Copy the example, put the `.pem` file next to it, and enter the values yourself:
 
    ```powershell
    Copy-Item .env.example .env
    ```
 
-7. **Start it** and sign in at <http://localhost:8080>:
+6. **Start it** and sign in at <http://localhost:8080>:
 
    ```powershell
    docker compose up -d db
@@ -147,8 +147,8 @@ Nine decisions are marked **[owner]** in [DECISIONS.md](DECISIONS.md). They are 
    .\bin\blastmap.exe serve --with-worker --env-file .env
    ```
 
-8. **Compare** the Coverage page with the settings on GitHub. It names everything that could not be read. Then sign in as a
+7. **Compare** the Coverage page with the settings on GitHub. It names everything that could not be read. Then sign in as a
    second person with less access, and check that private repos stay hidden.
-9. **Webhooks** need an address that GitHub can reach, see [SETUP.md](SETUP.md).
-10. **Second app** "BlastMap Fixer", only if you want fix pull requests. Try it on a repo that nobody needs.
-11. **Publish the code:** create the GitHub repo, push, and watch the first CI run. Then follow [RELEASE.md](RELEASE.md).
+8. **Webhooks** need an address that GitHub can reach, see [SETUP.md](SETUP.md).
+9. **Second app** "BlastMap Fixer", only if you want fix pull requests. Try it on a repo that nobody needs.
+10. **Publish the code:** create the GitHub repo, push, and watch the first CI run. Then follow [RELEASE.md](RELEASE.md).
