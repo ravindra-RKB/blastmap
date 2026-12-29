@@ -28,7 +28,7 @@ docker compose --profile demo up --build -d
 
 ## With the real GitHub
 
-1. Start PostgreSQL: `docker compose up -d db`, or use your own (version 16 or newer).
+1. Start PostgreSQL: `docker compose up -d db`, or use your own (the tests run with version 18).
 2. Create the GitHub App, see [GITHUB_APP.md](GITHUB_APP.md), and fill in `.env`.
 3. Build with the web UI. It needs Go and Node.js 24. On Linux, macOS and in Git Bash: `sh scripts/build.sh`. In PowerShell:
 
