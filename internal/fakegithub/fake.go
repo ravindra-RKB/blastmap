@@ -77,10 +77,15 @@ type PullRequest struct {
 	HeadRef, BaseRef   string
 	State              string
 	Draft              bool
+	Conflict           bool
 	Requested          []string
+	RequestedTeams     []string
 	Reviews            []Review
 	CreatedAt, Updated time.Time
 }
+
+// Status is the older form of a check.
+type Status struct{ Context, State string }
 
 // Repo is a repository.
 type Repo struct {
@@ -94,6 +99,7 @@ type Repo struct {
 	Secrets       []string
 	Envs          map[string]*Env
 	Checks        map[string][]Check // by commit
+	Statuses      map[string][]Status
 	Pulls         []*PullRequest
 	git           *gitStore
 }

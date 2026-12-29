@@ -19,11 +19,18 @@ func (s *Server) pullRoutes() {
 		}
 		return j
 	}
+	teams := func(slugs []string) []obj {
+		out := []obj{}
+		for _, t := range slugs {
+			out = append(out, obj{"slug": t, "name": t})
+		}
+		return out
+	}
 	pullJSON := func(r *Repo, p *PullRequest) obj {
 		return obj{
 			"number": p.Number, "title": p.Title, "body": p.Body, "state": p.State, "draft": p.Draft, "user": accountJSON(s.account(p.Author, false)),
 			"head": side(p.HeadRepo, p.HeadRef), "base": side(r, p.BaseRef), "created_at": stamp(p.CreatedAt), "updated_at": stamp(p.Updated),
-			"requested_reviewers": s.users(p.Requested), "requested_teams": []obj{}, "html_url": "https://github.test/" + r.FullName() + "/pull/" + strconv.Itoa(p.Number),
+			"requested_reviewers": s.users(p.Requested), "requested_teams": teams(p.RequestedTeams), "html_url": "https://github.test/" + r.FullName() + "/pull/" + strconv.Itoa(p.Number),
 		}
 	}
 	pull := func(c *call) (*Repo, *PullRequest) {
@@ -50,11 +57,16 @@ func (s *Server) pullRoutes() {
 			}
 			list = append(list, pullJSON(r, p))
 		}
+		if query(c.r.URL, "sort") == "updated" { // stamps sort like times
+			sort.SliceStable(list, func(i, j int) bool { return list[i]["updated_at"].(string) > list[j]["updated_at"].(string) })
+		}
 		return page(c, list)
 	})
 	s.handle("GET /repos/{owner}/{repo}/pulls/{number}", 200, func(c *call) any {
 		r, p := pull(c)
-		return pullJSON(r, p)
+		j := pullJSON(r, p)
+		j["mergeable"] = !p.Conflict
+		return j
 	})
 	s.handle("GET /repos/{owner}/{repo}/pulls/{number}/files", 200, func(c *call) any {
 		r, p := pull(c)

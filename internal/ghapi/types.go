@@ -67,3 +67,56 @@ type Environment struct {
 		Type string `json:"type"` // required_reviewers, wait_timer or branch_policy
 	} `json:"protection_rules"`
 }
+
+// PullRequest is a pull request.
+type PullRequest struct {
+	Number    int       `json:"number"`
+	Title     string    `json:"title"`
+	Body      string    `json:"body"`
+	State     string    `json:"state"`
+	Draft     bool      `json:"draft"`
+	User      Account   `json:"user"`
+	Mergeable *bool     `json:"mergeable"` // only when one is read by number; null while GitHub works it out
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+	Head      PullSide  `json:"head"`
+	Base      PullSide  `json:"base"`
+
+	RequestedReviewers []Account `json:"requested_reviewers"`
+	RequestedTeams     []Team    `json:"requested_teams"`
+}
+
+// PullSide is the head or the base of a pull request.
+type PullSide struct {
+	Ref  string      `json:"ref"`
+	SHA  string      `json:"sha"`
+	Repo *Repository `json:"repo"` // null when the fork was deleted
+}
+
+// PullFile is one changed file.
+type PullFile struct {
+	Name     string `json:"filename"`
+	Previous string `json:"previous_filename"`
+	Status   string `json:"status"` // added, removed, modified, renamed, copied, changed or unchanged
+	SHA      string `json:"sha"`    // of the content
+}
+
+// Review is a review of a pull request.
+type Review struct {
+	User   Account `json:"user"`
+	State  string  `json:"state"` // APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED or PENDING
+	Commit string  `json:"commit_id"`
+}
+
+// CheckRun is one check of a commit.
+type CheckRun struct {
+	Name       string `json:"name"`
+	Status     string `json:"status"` // completed, or one of several words for "not yet"
+	Conclusion string `json:"conclusion"`
+}
+
+// CommitStatus is the older form of a check.
+type CommitStatus struct {
+	Context string `json:"context"`
+	State   string `json:"state"` // success, pending, failure or error
+}

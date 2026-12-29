@@ -23,7 +23,7 @@ func (s *server) evaluate(ctx context.Context, o auth.Org) ([]finding.Finding, e
 	if err != nil {
 		return nil, err
 	}
-	return s.cache.get(ctx, sha256.Sum256(keyJSON), func(ctx context.Context) ([]finding.Finding, error) {
+	return s.found.get(ctx, sha256.Sum256(keyJSON), func(ctx context.Context) ([]finding.Finding, error) {
 		g, err := s.Store.Load(ctx, o.Viewer)
 		if err != nil {
 			return nil, err
@@ -48,16 +48,36 @@ func (s *server) findings(r *request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	list := append([]finding.Finding{}, shared...) // the shared list must not change
+	refs := []*finding.Finding{}
+	for i := range list {
+		refs = append(refs, &list[i])
+	}
+	warnings, err := s.ignore(ctx, o, repos, refs)
+	if err != nil {
+		return nil, err
+	}
+	canIgnore := map[string]bool{}
+	for _, repo := range repos {
+		canIgnore[repo.Name] = o.Viewer.CanWrite(repo.ID)
+	}
+	out := []apiFinding{}
+	for _, f := range list {
+		out = append(out, apiFinding{f, canIgnore[f.Repo]})
+	}
+	return map[string]any{"findings": out, "warnings": warnings, "synced_at": o.SyncedAt}, nil
+}
+
+// ignore marks findings that somebody accepted, in a file of the default branch
+// or in the web UI.
+func (s *server) ignore(ctx context.Context, o auth.Org, repos []db.Repo, list []*finding.Finding) ([]string, error) {
 	rows, err := s.Store.VisibleIgnores(ctx, db.VisibleIgnoresParams{OrgID: o.ID, ReadIds: o.Viewer.Read})
 	if err != nil {
 		return nil, err
 	}
-	list := append([]finding.Finding{}, shared...) // the shared list must not change
 	warnings := []string{}
-	canIgnore := map[string]bool{}
 	now := time.Now()
 	for _, repo := range repos {
-		canIgnore[repo.Name] = o.Viewer.CanWrite(repo.ID)
 		if repo.IgnoreFile == "" {
 			continue
 		}
@@ -67,9 +87,9 @@ func (s *server) findings(r *request) (any, error) {
 			continue
 		}
 		mine := []*finding.Finding{}
-		for i := range list {
-			if list[i].Repo == repo.Name {
-				mine = append(mine, &list[i])
+		for _, f := range list {
+			if f.Repo == repo.Name {
+				mine = append(mine, f)
 			}
 		}
 		for _, w := range ignore.ApplyTo(mine, rules, now) {
@@ -80,43 +100,39 @@ func (s *server) findings(r *request) (any, error) {
 		if !now.Before(row.Expires.AddDate(0, 0, 1)) {
 			continue
 		}
-		for i := range list {
-			if f := &list[i]; f.ID == row.FindingID && strings.EqualFold(f.Repo, row.Repo) && f.Ignored == nil {
+		for _, f := range list {
+			if f.ID == row.FindingID && strings.EqualFold(f.Repo, row.Repo) && f.Ignored == nil {
 				f.Ignored = &finding.Ignored{Reason: row.Reason, Expires: row.Expires.Format(time.DateOnly), By: row.CreatedBy, ID: row.ID}
 			}
 		}
 	}
-	out := []apiFinding{}
-	for _, f := range list {
-		out = append(out, apiFinding{f, canIgnore[f.Repo]})
-	}
-	return map[string]any{"findings": out, "warnings": warnings, "synced_at": o.SyncedAt}, nil
+	return warnings, nil
 }
 
-// findingCache keeps the newest results. Entries never go stale, because the
-// graph version and the whole access list are part of the key.
-type findingCache struct {
+// cache keeps the newest results. Entries never go stale, because the graph
+// version and the whole access list are part of the key.
+type cache[T any] struct {
 	mu    sync.Mutex
 	max   int
-	items map[[32]byte]*cached
+	items map[[32]byte]*cached[T]
 	order [][32]byte
 }
 
-type cached struct {
-	once sync.Once
-	list []finding.Finding
-	err  error
+type cached[T any] struct {
+	once  sync.Once
+	value T
+	err   error
 }
 
-func newFindingCache(n int) *findingCache {
-	return &findingCache{max: n, items: map[[32]byte]*cached{}}
+func newCache[T any](n int) *cache[T] {
+	return &cache[T]{max: n, items: map[[32]byte]*cached[T]{}}
 }
 
-func (c *findingCache) get(ctx context.Context, key [32]byte, load func(context.Context) ([]finding.Finding, error)) ([]finding.Finding, error) {
+func (c *cache[T]) get(ctx context.Context, key [32]byte, load func(context.Context) (T, error)) (T, error) {
 	c.mu.Lock()
 	it := c.items[key]
 	if it == nil {
-		it = &cached{}
+		it = &cached[T]{}
 		c.items[key] = it
 		if c.order = append(c.order, key); len(c.order) > c.max {
 			delete(c.items, c.order[0])
@@ -128,7 +144,7 @@ func (c *findingCache) get(ctx context.Context, key [32]byte, load func(context.
 		// Shared between requests, so one closed tab must not cancel it.
 		lctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 		defer cancel()
-		if it.list, it.err = load(lctx); it.err != nil {
+		if it.value, it.err = load(lctx); it.err != nil {
 			c.mu.Lock()
 			if c.items[key] == it {
 				delete(c.items, key)
@@ -136,5 +152,5 @@ func (c *findingCache) get(ctx context.Context, key [32]byte, load func(context.
 			c.mu.Unlock()
 		}
 	})
-	return it.list, it.err
+	return it.value, it.err
 }

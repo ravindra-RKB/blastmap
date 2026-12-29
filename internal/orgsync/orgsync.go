@@ -33,6 +33,8 @@ const (
 	KindInstallations = "sync-installations"
 	KindOrg           = "sync-org"
 	KindRepo          = "sync-repo"
+	KindPulls         = "sync-pulls"
+	KindPull          = "sync-pull"
 )
 
 type orgPayload struct {
@@ -78,6 +80,20 @@ func (s *Syncer) Handlers() map[string]jobs.Handler {
 				return jobs.Permanent(err)
 			}
 			return s.Repo(ctx, v.Org, v.GithubID)
+		}),
+		KindPulls: s.wrap(func(ctx context.Context, p json.RawMessage) error {
+			var v repoPayload
+			if err := json.Unmarshal(p, &v); err != nil {
+				return jobs.Permanent(err)
+			}
+			return s.Pulls(ctx, v.Org, v.GithubID)
+		}),
+		KindPull: s.wrap(func(ctx context.Context, p json.RawMessage) error {
+			var v pullPayload
+			if err := json.Unmarshal(p, &v); err != nil {
+				return jobs.Permanent(err)
+			}
+			return s.Pull(ctx, v.Org, v.GithubID, v.Number)
 		}),
 	}
 }
@@ -242,7 +258,7 @@ func (s *Syncer) Org(ctx context.Context, id int64) error {
 	} else if err := s.people(ctx, c, o.Login, orgKey, g, bySlug, &missing); err != nil {
 		return err
 	}
-	b, err := json.Marshal(missing)
+	b, err := store.JSON(missing)
 	if err != nil {
 		return err
 	}
@@ -403,8 +419,8 @@ func (s *Syncer) Repo(ctx context.Context, org, githubID int64) error {
 	for i := range all {
 		all[i].Repo = r.FullName
 	}
-	gapsJSON, err1 := json.Marshal(all)
-	statsJSON, err2 := json.Marshal(res.Stats)
+	gapsJSON, err1 := store.JSON(all)
+	statsJSON, err2 := store.JSON(res.Stats)
 	if err := errors.Join(err1, err2); err != nil {
 		return err
 	}
@@ -413,6 +429,10 @@ func (s *Syncer) Repo(ctx context.Context, org, githubID int64) error {
 		return err
 	}
 	return s.Store.WriteGraph(ctx, store.Scope{OrgID: org, Repo: &row}, res.Graph, func(q *db.Queries) error {
+		// Open pull requests are compared with the commit that is stored now.
+		if err := queuePulls(ctx, q, org, githubID); err != nil {
+			return err
+		}
 		return q.RepoSynced(ctx, db.RepoSyncedParams{OrgID: org, ID: row.ID, CommitSha: files.Commit, Stats: statsJSON, Gaps: gapsJSON, IgnoreFile: config})
 	})
 }

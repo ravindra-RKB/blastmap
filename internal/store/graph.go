@@ -122,7 +122,7 @@ func (s *Store) WriteGraph(ctx context.Context, sc Scope, g *graph.Graph, after 
 		}
 		nodes = append(nodes, row)
 	}
-	nodesJSON, err := json.Marshal(nodes)
+	nodesJSON, err := JSON(nodes)
 	if err != nil {
 		return err
 	}
@@ -203,7 +203,7 @@ func edgeRows(g *graph.Graph, ids map[string]int64) (json.RawMessage, error) {
 		}
 		rows = append(rows, r)
 	}
-	return json.Marshal(rows)
+	return JSON(rows)
 }
 
 // DropRepo retires a repo that was deleted, or that the app lost access to.

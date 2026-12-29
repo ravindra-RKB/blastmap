@@ -577,7 +577,11 @@ func (s *Server) gitRoutes() {
 		}
 		if x, ok := strings.CutSuffix(ref, "/status"); ok {
 			c.need("statuses", "read")
-			return obj{"sha": resolve(r, x), "state": "pending", "statuses": []obj{}, "total_count": 0}
+			sha, list := resolve(r, x), []obj{}
+			for _, k := range r.Statuses[sha] {
+				list = append(list, obj{"context": k.Context, "state": k.State})
+			}
+			return obj{"sha": sha, "state": "pending", "statuses": page(c, list), "total_count": len(list)}
 		}
 		sha := resolve(r, ref)
 		if c.r.Header.Get("Accept") == "application/vnd.github.sha" {

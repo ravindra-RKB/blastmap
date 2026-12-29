@@ -88,6 +88,9 @@ func setup(t *testing.T) *env {
 		".github/workflows/cd2.yml": "on: push\njobs: {}\n",
 	})
 	x.Secrets = []string{"RIVAL_TOKEN"}
+	e.gh.Branch(x, "refs/heads/more", "main")
+	e.gh.Commit(x, "more", "More", "rita", map[string]string{".github/workflows/cd2.yml": "on: push\njobs:\n  x:\n    runs-on: ubuntu-latest\n    steps: [{uses: rival-tools/more@v1}]\n"})
+	e.gh.OpenPull(x, x, "more", "More for the vault", "rita")
 	gh := httptest.NewServer(e.gh)
 	t.Cleanup(gh.Close)
 	e.gh.AddApp("app-1", "client-secret", &appKey().PublicKey, fakegithub.ReadPermissions())
@@ -233,6 +236,7 @@ func routes(org string) [][3]string {
 		{"POST", o + "/ignores", `{"finding": "x", "reason": "because", "expires": "` + time.Now().AddDate(0, 0, 9).Format(time.DateOnly) + `"}`},
 		{"DELETE", o + "/ignores/1", ""},
 		{"GET", o + "/fixes", ""},
+		{"GET", o + "/pulls", ""},
 		{"POST", o + "/fixes/preview", `{"repo": "rival/vault", "pin": true}`},
 		{"POST", o + "/fixes", `{"repo": "rival/vault", "pin": true, "base": "", "hash": ""}`},
 		{"POST", o + "/playground", `{"source": "` + rule + `"}`},
@@ -281,7 +285,7 @@ func TestOrgsAreSeparate(t *testing.T) {
 		_, body := rita.do(r[0], r[1], r[2])
 		seen += body
 	}
-	for _, want := range []string{"RIVAL_TOKEN", "rival/vault", "@rival/vault", "rival-tools/ship@v1"} {
+	for _, want := range []string{"RIVAL_TOKEN", "rival/vault", "@rival/vault", "rival-tools/ship@v1", "More for the vault", "rival-tools/more@v1"} {
 		if !strings.Contains(seen, want) {
 			t.Errorf("rita does not see %s", want)
 		}
@@ -336,6 +340,9 @@ func TestPeopleSeeOnlyTheirRepos(t *testing.T) {
 	all = ""
 	for _, r := range append(routes("acme"), [3]string{"GET", o + "/nodes?q=dev-"}, [3]string{"GET", o + "/nodes?q=engineering"}) {
 		_, body := out.do(r[0], r[1], r[2])
+		if strings.HasSuffix(r[1], "/pulls") { // GitHub shows the author and the reviewers to every reader
+			body = strings.NewReplacer(`"author":"intern-kit"`, "", `"user":"olivia"`, "", "approved by olivia", "").Replace(body)
+		}
 		all += body + "\n"
 	}
 	for _, hidden := range []string{"acme/web", "acme/infra", "acme/sdk", "dev-amir", "dev-bea", "olivia", "engineering", "NPM_TOKEN"} {

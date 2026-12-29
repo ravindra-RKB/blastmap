@@ -94,6 +94,23 @@ type Org struct {
 	CreatedAt      time.Time
 }
 
+type Pull struct {
+	ID       int64
+	OrgID    int64
+	RepoID   int64
+	Number   int32
+	HeadSha  string
+	HeadRef  string
+	BaseRef  string
+	BaseSha  string
+	Settled  bool
+	Info     json.RawMessage
+	Nodes    json.RawMessage
+	Edges    json.RawMessage
+	Gone     json.RawMessage
+	SyncedAt time.Time
+}
+
 type Repo struct {
 	ID            int64
 	OrgID         int64
@@ -108,6 +125,7 @@ type Repo struct {
 	SyncedAt      *time.Time
 	DeletedAt     *time.Time
 	IgnoreFile    string
+	PullsNote     string
 }
 
 type Session struct {

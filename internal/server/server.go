@@ -14,8 +14,10 @@ import (
 
 	"blastmap/internal/auth"
 	"blastmap/internal/config"
+	"blastmap/internal/finding"
 	"blastmap/internal/ghapi"
 	"blastmap/internal/playground"
+	"blastmap/internal/pulls"
 	"blastmap/internal/rules"
 	"blastmap/internal/store"
 	"blastmap/internal/webhook"
@@ -35,14 +37,15 @@ type server struct {
 	auth   *auth.Auth
 	engine *rules.Engine
 	play   *playground.Runner
-	cache  *findingCache
+	found  *cache[[]finding.Finding] // by graph version and access
+	risks  *cache[pulls.Risk]
 	fixer  *ghapi.App    // nil when pull requests are not set up
 	fixes  chan struct{} // limits how many changes are prepared at once
 }
 
 // New returns the handler for all routes.
 func New(d Deps) (http.Handler, error) {
-	s := &server{Deps: d, cache: newFindingCache(64), fixes: make(chan struct{}, 3)}
+	s := &server{Deps: d, found: newCache[[]finding.Finding](64), risks: newCache[pulls.Risk](1000), fixes: make(chan struct{}, 3)}
 	var err error
 	if f := d.Config.Fixer; f != nil {
 		if s.fixer, err = ghapi.NewApp(d.Config.APIURL, f.ClientID, []byte(f.Key.Reveal()), nil); err != nil {

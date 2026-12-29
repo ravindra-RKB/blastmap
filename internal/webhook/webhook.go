@@ -37,8 +37,6 @@ type Handler struct {
 	Log    *slog.Logger
 	// Delay lets a burst of events become one job.
 	Delay time.Duration
-	// Pull is called for events about pull requests. It may be nil.
-	Pull func(q *db.Queries, r *http.Request, org, repoGithubID int64, number int) error
 }
 
 var deliveryID = regexp.MustCompile(`^[0-9a-fA-F-]{8,64}$`)
@@ -68,10 +66,9 @@ type payload struct {
 		Number int `json:"number"`
 	} `json:"pull_request"`
 	CheckSuite *struct {
-		PullRequests []struct {
-			Number int `json:"number"`
-		} `json:"pull_requests"`
+		HeadSHA string `json:"head_sha"`
 	} `json:"check_suite"`
+	SHA string `json:"sha"` // of a commit status
 }
 
 // ServeHTTP implements http.Handler.
@@ -156,20 +153,25 @@ func (h *Handler) queue(q *db.Queries, r *http.Request, event string, p *payload
 			return false, nil
 		}
 		return true, orgsync.QueueRepo(ctx, q, org.ID, p.Repository.ID, h.Delay)
-	case "pull_request", "pull_request_review", "check_suite":
-		if h.Pull == nil || p.Repository == nil {
+	case "pull_request", "pull_request_review":
+		if p.Repository == nil || p.PullRequest == nil {
 			return false, nil
 		}
-		var numbers []int
-		if p.PullRequest != nil {
-			numbers = append(numbers, p.PullRequest.Number)
-		} else if p.CheckSuite != nil {
-			for _, x := range p.CheckSuite.PullRequests {
-				numbers = append(numbers, x.Number)
-			}
+		return true, orgsync.QueuePull(ctx, q, org.ID, p.Repository.ID, p.PullRequest.Number, h.Delay)
+	case "check_suite", "status":
+		sha := p.SHA
+		if p.CheckSuite != nil {
+			sha = p.CheckSuite.HeadSHA
+		}
+		if p.Repository == nil || sha == "" {
+			return false, nil
+		}
+		numbers, err := q.PullsByHead(ctx, db.PullsByHeadParams{OrgID: org.ID, GithubID: p.Repository.ID, HeadSha: sha})
+		if err != nil {
+			return true, err
 		}
 		for _, n := range numbers {
-			if err := h.Pull(q, r, org.ID, p.Repository.ID, n); err != nil {
+			if err := orgsync.QueuePull(ctx, q, org.ID, p.Repository.ID, int(n), h.Delay); err != nil {
 				return true, err
 			}
 		}
