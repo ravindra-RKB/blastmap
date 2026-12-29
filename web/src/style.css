@@ -65,7 +65,7 @@ button:disabled { opacity: 0.6; cursor: default; }
 .where { display: flex; flex-direction: column; align-items: flex-end; gap: 0.15rem; font-size: 0.9em; }
 .detail { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr)); gap: 1rem 2rem; padding: 1rem; border-top: 1px solid var(--line); }
 .detail section { margin-bottom: 1rem; }
-.detail section li { list-style: disc; margin-left: 1.2rem; }
+.detail section ul li { list-style: disc; margin-left: 1.2rem; }
 li.detail { display: block; }
 .conf { font-size: 0.78em; padding: 0 0.45rem; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
 .conf-inferred { border-style: dashed; border-color: var(--medium); color: var(--medium); }

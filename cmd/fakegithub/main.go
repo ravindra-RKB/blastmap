@@ -27,13 +27,36 @@ func main() {
 	hook := flag.String("webhook", "http://127.0.0.1:8080/webhooks/github", "where to send webhooks")
 	out := flag.String("out", ".demo", "folder for the generated settings and keys")
 	database := flag.String("database", "postgres://postgres:blastmap@127.0.0.1:54329/blastmap", "database URL to put into the settings")
+	export := flag.String("export", "", "only write the files of the demo repositories to this folder (used by scripts/demo-org.sh)")
 	flag.Parse()
+	if *export != "" {
+		if err := exportFiles(*export); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	if *public == "" {
 		*public = "http://" + *listen
 	}
 	if err := run(*listen, *public, *hook, *out, *database); err != nil {
 		log.Fatal(err)
 	}
+}
+
+func exportFiles(dir string) error {
+	d := fakegithub.NewDemo()
+	for _, r := range []*fakegithub.Repo{d.SDK, d.Web, d.Tools, d.Infra, d.Docs} {
+		for name, data := range d.Files(r, "main") {
+			file := filepath.Join(dir, r.Name, filepath.FromSlash(name))
+			if err := os.MkdirAll(filepath.Dir(file), 0o750); err != nil {
+				return err
+			}
+			if err := os.WriteFile(file, data, 0o600); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func random(n int) []byte {

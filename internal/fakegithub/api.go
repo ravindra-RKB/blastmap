@@ -798,6 +798,19 @@ func (c *call) actor() string {
 	return "unknown"
 }
 
+// Files returns the files of a ref.
+func (s *Server) Files(r *Repo, ref string) map[string][]byte {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := map[string][]byte{}
+	if sha, ok := r.git.resolve(ref, r.DefaultBranch); ok {
+		for name, e := range r.git.files(sha) {
+			out[name] = r.git.blobs[e.SHA]
+		}
+	}
+	return out
+}
+
 // Read returns a file at a ref, for assertions in tests.
 func (s *Server) Read(r *Repo, ref, file string) string {
 	s.mu.Lock()
