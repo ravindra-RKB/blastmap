@@ -29,11 +29,11 @@ really happened: in March 2025 an attacker changed the tags of `tj-actions/chang
 A linter tells you that the action is not pinned. BlastMap tells you **what happens next**:
 
 ```mermaid
-flowchart LR
-  A["Action<br/>publish-helper@v3"] -->|runs in| B["Job<br/>release.yml"]
-  B -->|receives| C["Secret<br/>NPM_TOKEN"]
-  C -.->|publishes| D["Package<br/>@acme/sdk"]
-  D -->|is installed by| E["Repo<br/>acme/web"]
+flowchart TB
+  A["Action: publish-helper@v3"] -->|runs in| B["Job: release.yml"]
+  B -->|receives| C["Secret: NPM_TOKEN"]
+  C -.->|publishes| D["Package: @acme/sdk"]
+  D -->|is installed by| E["Repo: acme/web"]
   E -->|deploys to| F["production"]
   style A fill:#b83c0e,color:#fff,stroke:#b83c0e
   style F fill:#9b1239,color:#fff,stroke:#9b1239
