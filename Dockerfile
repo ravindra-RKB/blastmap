@@ -20,6 +20,7 @@ RUN mkdir -p /out/empty && go build -trimpath -ldflags "-s -w -X blastmap/intern
 # Only for "docker compose --profile demo": a made-up GitHub with test data.
 FROM scratch AS fakegithub
 COPY --from=build /out/fakegithub /fakegithub
+COPY LICENSE THIRD_PARTY_NOTICES.txt /licenses/
 COPY --from=build --chown=65534:65534 /out/empty /demo
 USER 65534:65534
 ENTRYPOINT ["/fakegithub"]
@@ -28,5 +29,6 @@ ENTRYPOINT ["/fakegithub"]
 FROM scratch AS blastmap
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 COPY --from=build /out/blastmap /blastmap
+COPY LICENSE THIRD_PARTY_NOTICES.txt /licenses/
 USER 65534:65534
 ENTRYPOINT ["/blastmap"]

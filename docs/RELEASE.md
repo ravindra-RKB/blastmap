@@ -15,7 +15,7 @@ Signing uses [cosign](https://docs.sigstore.dev/) without a key: GitHub proves w
 signature and the name of the repo are written to a **public** log, also when the repo is private.
 
 Every archive contains `LICENSE` and `THIRD_PARTY_NOTICES.txt`, the licences of all libraries inside the binary. The release
-stops when that file is out of date. The Docker image does not contain the two files yet. Add them before you publish an image.
+stops when that file is out of date. The Docker image has both files in `/licenses`.
 
 ## Each release
 
