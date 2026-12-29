@@ -145,7 +145,7 @@ func (l *lexer) scan() token {
 				}
 			}
 			return token{kind: tPunct, text: "}", pos: start, line: l.line}
-		case strings.HasPrefix(l.src[l.pos:], "?.") && !(l.pos+2 < len(l.src) && l.src[l.pos+2] >= '0' && l.src[l.pos+2] <= '9'):
+		case strings.HasPrefix(l.src[l.pos:], "?.") && !l.digitAt(l.pos+2):
 			l.pos += 2
 			return token{kind: tPunct, text: ".", pos: start, line: l.line}
 		default:
@@ -153,7 +153,8 @@ func (l *lexer) scan() token {
 			if identStart(r) {
 				for l.pos < len(l.src) {
 					r, size := utf8.DecodeRuneInString(l.src[l.pos:])
-					if !identPart(r) && !(r == '{' && l.src[l.pos-1] == 'u' && l.pos >= 2 && l.src[l.pos-2] == '\\') {
+					escape := r == '{' && strings.HasSuffix(l.src[:l.pos], `\u`)
+					if !identPart(r) && !escape {
 						break
 					}
 					if r == '{' { // \u{61}
@@ -438,3 +439,5 @@ func (s *stream) join() token {
 	}
 	return t
 }
+
+func (l *lexer) digitAt(i int) bool { return i < len(l.src) && l.src[i] >= '0' && l.src[i] <= '9' }

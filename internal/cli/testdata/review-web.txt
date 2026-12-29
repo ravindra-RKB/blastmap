@@ -1,0 +1,14 @@
+adds risk 48  #1 Notify Slack after a deploy
+  by dev-amir, waiting for a reviewer (dev-bea): a review was requested
+  + HIGH secret-exposed-to-unpinned-action  .github/workflows/deploy.yml:17
+    random-dev/slack-notify@main runs in a job that receives CLOUD_KEY
+
+no added risk  #2 Bump @acme/sdk to 2.5.0
+  by dev-bea, waiting for the author: check "ci" failed
+  and waiting for a reviewer: nobody was asked for a review yet
+
+no added risk  #3 Explain Slack notices
+  by dev-amir, waiting for #1: it is based on the branch of #1
+  and waiting for a reviewer: nobody was asked for a review yet
+
+3 pull requests, 1 of them adds risk.

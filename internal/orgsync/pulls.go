@@ -116,9 +116,7 @@ func (s *Syncer) Pull(ctx context.Context, org, githubID int64, number int) erro
 	// Compare with the commit that the graph shows, not with a newer one.
 	baseSHA := repo.CommitSha
 	if info.BaseRef != repo.DefaultBranch {
-		if baseSHA, err = c.CommitSHA(ctx, repo.Name, "heads/"+info.BaseRef); ghapi.IsNotFound(err) {
-			baseSHA = pr.Base.SHA // the branch is gone
-		} else if err != nil {
+		if baseSHA, err = pulls.BaseCommit(ctx, c, repo.Name, pr); err != nil {
 			return err
 		}
 	}

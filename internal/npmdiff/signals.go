@@ -277,7 +277,7 @@ func definition(s *stream) bool {
 var secretName = regexp.MustCompile(`(?i)(TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|PRIVATE_KEY|API_KEY|ACCESS_KEY)`)
 
 func env(c *collector, s *stream, t token) {
-	name := ""
+	var name string
 	switch next := s.peek(0); {
 	case next.is("."):
 		name = s.peek(1).text

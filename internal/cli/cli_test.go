@@ -263,3 +263,40 @@ func TestFix(t *testing.T) {
 		t.Errorf("%d %s %s", code, diff, errs)
 	}
 }
+
+func TestReview(t *testing.T) {
+	d := fakegithub.NewDemo()
+	d.AddRepo("acme", "quiet", false, map[string]string{"README.md": "Test data\n"})
+	srv := httptest.NewServer(d)
+	defer srv.Close()
+	t.Setenv("GITHUB_API_URL", srv.URL)
+	t.Setenv("GITHUB_TOKEN", d.UserToken("olivia"))
+	t.Setenv("GH_TOKEN", "")
+	for name, args := range map[string][]string{
+		"review-web.txt": {"acme/web"}, "review-sdk.txt": {"acme/sdk"}, "review-limit.txt": {"acme/web", "--limit", "1", "--verbose"},
+	} {
+		code, out, errs := exec(append([]string{"review"}, args...)...)
+		if code != 0 {
+			t.Fatalf("%s: %s", name, errs)
+		}
+		golden(t, name, out)
+	}
+	code, out, _ := exec("review", "acme/web", "--format", "json")
+	var v struct {
+		Pulls []struct {
+			Number int
+			Risk   struct{ Score int }
+		}
+	}
+	if err := json.Unmarshal([]byte(out), &v); err != nil || code != 0 || len(v.Pulls) != 3 || v.Pulls[0].Number != 1 || v.Pulls[0].Risk.Score == 0 {
+		t.Errorf("%v %d %+v", err, code, v)
+	}
+	if code, out, _ = exec("review", "acme/quiet"); code != 0 || out != "acme/quiet has no open pull requests.\n" {
+		t.Errorf("%d %q", code, out)
+	}
+	for _, bad := range [][]string{{"."}, {"acme/web@main"}, {"acme/web", "--limit", "0"}, {"acme/web", "-f", "xml"}, {"acme/none"}} {
+		if code, _, errs := exec(append([]string{"review"}, bad...)...); code != 2 || errs == "" {
+			t.Errorf("%v: %d %q", bad, code, errs)
+		}
+	}
+}

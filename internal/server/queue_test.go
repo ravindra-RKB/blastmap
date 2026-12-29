@@ -165,7 +165,7 @@ jobs:
 	if at != 0 || !strings.Contains(body, "evil.yml") {
 		t.Error("intern-kit does not see the risk")
 	}
-	list := body[strings.Index(body, "evil.yml"):]
+	_, list, _ := strings.Cut(body, "evil.yml")
 	if strings.Contains(list, "SLACK_TOKEN") || strings.Contains(list, "DEPLOY_KEY") {
 		t.Error("intern-kit sees names of secrets that only writers may list")
 	}

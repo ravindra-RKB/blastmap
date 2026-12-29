@@ -27,6 +27,10 @@ func (s *Server) Webhooks(target, secret string, onError func(error)) {
 func (s *Server) Emit(event, action string, account *Account, r *Repo, extra map[string]any) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.emit(event, action, account, r, extra)
+}
+
+func (s *Server) emit(event, action string, account *Account, r *Repo, extra map[string]any) {
 	p := obj{"action": action, "sender": obj{"login": "someone"}}
 	for id, in := range s.insts {
 		if in.account.ID == account.ID && (p["installation"] == nil || id < p["installation"].(obj)["id"].(int64)) {

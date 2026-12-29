@@ -46,7 +46,7 @@ func demo() *graph.Graph {
 
 func TestRun(t *testing.T) {
 	t.Setenv("BLASTMAP_TEST_SECRET", "x")
-	r, err := playground.New(4)
+	r, err := playground.New(16) // more than there are cases, so none has to wait
 	if err != nil {
 		t.Fatal(err)
 	}

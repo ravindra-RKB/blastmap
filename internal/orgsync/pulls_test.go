@@ -62,7 +62,9 @@ func TestPullRequestsFollowWebhooks(t *testing.T) {
 	}
 
 	// CI events of a fork name only the commit.
-	e.gh.Update(func() { fork.Checks[p.HeadSHA()] = []fakegithub.Check{{Name: "ci", Status: "completed", Conclusion: "failure"}} })
+	e.gh.Update(func() {
+		fork.Checks[p.HeadSHA()] = []fakegithub.Check{{Name: "ci", Status: "completed", Conclusion: "failure"}}
+	})
 	event("check_suite", "completed", map[string]any{"check_suite": map[string]any{"head_sha": p.HeadSHA(), "pull_requests": []int{}}})
 	if got := e.pulls()[key].Info.Checks; len(got.Failed)+got.Passed != 0 {
 		t.Errorf("checks of the fork itself are not checks of the base repo: %+v", got)

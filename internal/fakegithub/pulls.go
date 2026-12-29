@@ -15,7 +15,7 @@ func (s *Server) pullRoutes() {
 	side := func(r *Repo, ref string) obj {
 		j := obj{"ref": ref, "sha": r.git.refs["refs/heads/"+ref], "repo": nil, "user": accountJSON(r.Owner)}
 		if s.repos[r.ID] != nil { // null when the fork was deleted
-			j["repo"] = obj{"id": r.ID, "full_name": r.FullName(), "fork": false, "private": r.Private}
+			j["repo"] = obj{"id": r.ID, "full_name": r.FullName(), "fork": false, "private": r.Private, "default_branch": r.DefaultBranch}
 		}
 		return j
 	}
@@ -121,6 +121,7 @@ func (s *Server) pullRoutes() {
 		}
 		p := s.openPull(r, r, in.Head, in.Base, in.Title, in.Body, c.actor())
 		p.Draft = in.Draft
+		s.emit("pull_request", "opened", r.Owner, r, obj{"pull_request": obj{"number": p.Number}})
 		return pullJSON(r, p)
 	})
 }

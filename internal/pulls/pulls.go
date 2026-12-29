@@ -119,6 +119,16 @@ func Open(ctx context.Context, c *ghapi.Client, repo string, limit int) ([]ghapi
 	return out[:min(len(out), limit)], nil
 }
 
+// BaseCommit returns the newest commit of the branch that a pull request goes
+// into. The commit in pr itself can be much older.
+func BaseCommit(ctx context.Context, c *ghapi.Client, repo string, pr ghapi.PullRequest) (string, error) {
+	sha, err := c.CommitSHA(ctx, repo, "heads/"+pr.Base.Ref)
+	if ghapi.IsNotFound(err) {
+		return pr.Base.SHA, nil // the branch is gone
+	}
+	return sha, err
+}
+
 // Matters reports whether a pull request touches a file that BlastMap reads.
 func Matters(files []ghapi.PullFile) bool {
 	return slices.ContainsFunc(files, func(f ghapi.PullFile) bool {

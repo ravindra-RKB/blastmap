@@ -167,6 +167,34 @@ export interface FixList {
   pulls: { repo: string; number: number; edits: number; approved_by: string; created_at: string }[]
 }
 
+export interface Wait {
+  on: 'author' | 'reviewer' | 'ci' | 'pull' | 'merge'
+  who: string[]
+  teams?: string[]
+  pull?: number
+  why: string
+}
+
+export interface QueueRow {
+  repo: string
+  number: number
+  title: string
+  author: string
+  head_repo: string
+  created_at: string
+  synced_at: string
+  changed: string[]
+  gaps: Gap[]
+  waiting: Wait[]
+  risk: { score: number; added: (Finding & { before: number })[]; fixed: Finding[] } | null
+  why?: string
+}
+
+export interface QueueAnswer {
+  pulls: QueueRow[]
+  notes: { repo: string; message: string }[]
+}
+
 export class ApiError extends Error {
   readonly status: number
   constructor(status: number, message: string) {

@@ -203,6 +203,21 @@ func FixerPermissions() map[string]string {
 	return map[string]string{"metadata": "read", "contents": "write", "pull_requests": "write", "workflows": "write"}
 }
 
+const strangersWorkflow = `name: Preview
+on: pull_request_target
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@` + pinned + ` # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          allow-unsafe-pr-checkout: true
+      - run: npm install && npm run build
+        env:
+          SLACK: ${{ secrets.SLACK_TOKEN }}
+`
+
 // DemoControls adds a page with buttons that change the demo org and send the
 // matching webhook.
 func (d *Demo) DemoControls(mux *http.ServeMux) {
@@ -229,6 +244,12 @@ func (d *Demo) DemoControls(mux *http.ServeMux) {
 		{"leave", "Remove dev-bea from the platform team", func() {
 			d.Update(func() { d.Org.Teams[1].Members = nil })
 			d.Emit("membership", "removed", &d.Org.Account, nil, nil)
+		}},
+		{"stranger", "A stranger opens a pull request in acme/docs that would leak a secret", func() {
+			fork := d.Fork(d.Docs, "eve")
+			d.Commit(fork, "main", "Build previews", "eve", map[string]string{".github/workflows/preview.yml": strangersWorkflow})
+			p := d.OpenPull(d.Docs, fork, "main", "Build a preview of each pull request", "eve")
+			d.Emit("pull_request", "opened", &d.Org.Account, d.Docs, map[string]any{"pull_request": obj{"number": p.Number}})
 		}},
 	}
 	// Links in the UI point to pages of GitHub. The fake shows pull requests.

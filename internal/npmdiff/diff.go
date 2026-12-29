@@ -255,7 +255,7 @@ func effective(f File, loaded bool) []Signal {
 	return f.Signals
 }
 
-var kindTitles = map[string]string{
+var kindTitles = map[string]string{ //nolint:gosec // titles, not credentials
 	Process: "Starts other programs", Network: "Uses the network", CodeGen: "Runs code that is made at run time",
 	Hidden: "Hides something", Secrets: "Looks for credentials", NativeCode: "Loads machine code",
 }

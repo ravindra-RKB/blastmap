@@ -1,0 +1,9 @@
+no added risk  #1 Add retries to the client
+  by dev-bea, waiting for the author: dev-amir asked for changes
+
+no added risk  #2 Pin publish-helper to a commit
+  by dev-amir, waiting for CI: check "ci" did not finish yet
+  and waiting for a reviewer: nobody was asked for a review yet
+  - fixes secret-exposed-to-unpinned-action  .github/workflows/release.yml:12
+
+2 pull requests, 0 of them add risk.

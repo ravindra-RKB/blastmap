@@ -80,3 +80,52 @@ The repo may be public. The text lists the changed lines only. Whoever wants the
 ### D-021 Unused permissions become `read`, not nothing
 `contents: write` becomes `contents: read`. Removing it completely can break a private checkout. `id-token` has no read
 level and becomes `none`.
+
+## Phase 5: npm diff
+
+### D-022 The archive is opened only inside a container, without a fallback **[owner]**
+`blastmap diff npm` needs Docker. Reading the archive in the CLI process would work without it, and Go is memory safe,
+but the brief asks for isolation and a silent fallback would be a promise that does not hold. Without Docker the command
+stops and says so. The container has no network, no writable file system, no capabilities, no root, and limits for
+memory, processes and time.
+
+### D-023 Nothing is unpacked to disk
+Entries are read as a stream and thrown away after the check. Path traversal and symlinks therefore have nothing to
+write to. They are still reported, because an honest package has no reason to contain them.
+
+### D-024 A small JavaScript token scanner instead of a full parser
+A parser stops at the first syntax it does not know, and that is a way to hide code. The scanner works on tokens, joins
+split strings such as `'child_' + 'process'`, and treats ambiguous text as code. It cannot follow variables between
+functions, so "nothing suspicious" is never reported as "safe".
+
+### D-025 Findings compare two versions
+A build tool that always started processes is not news. Only new behaviour counts, and it weighs more when it runs
+during installation.
+
+### D-026 What the registry data can and cannot tell
+Only the documents of the two versions are read, not the full package document, which can be 100 MB. They have no
+publish time, so BlastMap does not warn about versions that are only minutes old. Email addresses of maintainers are
+never read or shown.
+
+## Phase 6: review queue
+
+### D-027 A pull request never enters the graph
+Its change is stored next to the graph as a patch and applied in memory. On a public repo anybody can open a pull
+request, and a stranger must not be able to alter what BlastMap says about an org.
+
+### D-028 One SQL function decides about access, also for pull requests
+`may_see` holds the rule once. Stored edges and edges of a pull request both go through it, so the two cannot drift apart.
+
+### D-029 The risk of a pull request is its worst added finding, not a sum **[owner]**
+Ten small problems must not hide one large one, and people can check a maximum by looking at one line. A new version of
+the same unpinned action is compared with the old one and is not a new risk.
+
+### D-030 A pull request cannot excuse itself
+Ignore rules come from the default branch. A finding that was accepted and then gets worse counts again.
+
+### D-031 One approval counts as enough
+How many approvals a repo needs is in its branch protection, which needs the `administration` permission. That is too
+much access for one number. The page says that BlastMap cannot see it.
+
+### D-032 "Not sure" ranks above "no new risk"
+A pull request with a workflow that cannot be parsed must not look harmless.

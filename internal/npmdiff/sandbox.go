@@ -89,7 +89,7 @@ func (d *Docker) explain(err error, output string) error {
 	case errors.Is(err, exec.ErrNotFound):
 		return errors.New("packages are only opened inside a container, and docker was not found")
 	case strings.Contains(output, "No such image"):
-		return fmt.Errorf("the image %s does not exist; build it with: docker build -t %s .", d.Image, d.Image)
+		return fmt.Errorf("the image %s does not exist; build it with \"docker build -t %s .\"", d.Image, d.Image)
 	case errors.As(err, &exit) && exit.ExitCode() == 137:
 		return errors.New("the package needs more memory than the sandbox has")
 	}

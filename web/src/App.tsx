@@ -7,6 +7,7 @@ import { useApi } from './hooks'
 import { GitHubURL, Status } from './parts'
 import { Playground } from './Playground'
 import { Repos } from './Repos'
+import { Reviews } from './Reviews'
 
 // The graph library is large, so it loads only when someone opens this page.
 const Explore = lazy(() => import('./Explore').then((m) => ({ default: m.Explore })))
@@ -36,6 +37,7 @@ function Session() {
           <Route index element={<Navigate to="findings" replace />} />
           <Route path="findings" element={<Findings />} />
           <Route path="explore" element={<Explore />} />
+          <Route path="reviews" element={<Reviews />} />
           <Route path="fixes" element={<Fixes />} />
           <Route path="repos" element={<Repos />} />
           <Route path="playground" element={<Playground />} />
@@ -108,6 +110,7 @@ function Top({ me, org }: { me: Me; org?: string }) {
         <nav aria-label="Sections">
           <NavLink to={`/${org}/findings`}>Findings</NavLink>
           <NavLink to={`/${org}/explore`}>Explore</NavLink>
+          <NavLink to={`/${org}/reviews`}>Reviews</NavLink>
           <NavLink to={`/${org}/fixes`}>Fixes</NavLink>
           <NavLink to={`/${org}/repos`}>Coverage</NavLink>
           <NavLink to={`/${org}/playground`}>Rule playground</NavLink>

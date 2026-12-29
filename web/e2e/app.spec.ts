@@ -88,6 +88,10 @@ test('a push that pins the action removes the finding', async ({ page, request }
     await expect(page.getByRole('button', { name: sdk })).toHaveCount(0, { timeout: 500 })
   }).toPass({ timeout: 15_000 })
   await request.post(`${process.env.E2E_GITHUB}/_demo/unpin`)
+  await expect(async () => {
+    await page.reload()
+    await expect(page.getByRole('button', { name: sdk })).toBeVisible({ timeout: 500 })
+  }).toPass({ timeout: 15_000 })
 })
 
 test('a fix is opened only after the diff was approved', async ({ page, request }) => {
@@ -110,10 +114,42 @@ test('a fix is opened only after the diff was approved', async ({ page, request 
   await expect(page.getByText(/1 line, approved by dev-amir/)).toBeVisible()
 })
 
+test('the review queue starts with the pull request that adds the most risk', async ({ page, request }) => {
+  await login(page, 'dev-amir')
+  await page.getByRole('link', { name: 'Reviews' }).click()
+  const rows = page.getByRole('list', { name: 'Pull requests' }).getByRole('button')
+  // Six from the demo org and one from the test before.
+  await expect(async () => {
+    await page.reload()
+    await expect(rows).toHaveCount(7, { timeout: 500 })
+  }).toPass({ timeout: 15_000 })
+  await expect(rows.first()).toContainText('Notify Slack after a deploy')
+  await expect(rows.first()).toContainText('Waiting for reviewer (dev-bea)')
+  await rows.first().click()
+  await expect(page.getByText('random-dev/slack-notify@main runs in a job that receives CLOUD_KEY')).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Attack path' })).toContainText('production')
+
+  await request.post(`${process.env.E2E_GITHUB}/_demo/stranger`)
+  await expect(async () => {
+    await page.reload()
+    await expect(rows.first()).toContainText('Build a preview of each pull request', { timeout: 500 })
+  }).toPass({ timeout: 15_000 })
+  // Not critical: since December 2026 GitHub blocks this event by default, so the path is inferred.
+  await expect(rows.first()).toContainText('high64')
+  await rows.first().click()
+  await expect(page.getByText('From the fork eve/docs.')).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Attack path' })).toContainText('SLACK_TOKEN')
+  await page.getByRole('button', { name: /^CI 1/ }).click()
+  await expect(rows).toHaveCount(1)
+  // The queue says nothing about the default branch, so nothing changes there.
+  await page.getByRole('link', { name: 'Findings' }).click()
+  await expect(page.getByText('preview.yml')).toHaveCount(0)
+})
+
 test('it works on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 700 })
   await login(page, 'olivia')
-  for (const name of ['Findings', 'Explore', 'Fixes', 'Coverage', 'Rule playground']) {
+  for (const name of ['Findings', 'Explore', 'Reviews', 'Fixes', 'Coverage', 'Rule playground']) {
     await page.getByRole('link', { name }).click()
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)

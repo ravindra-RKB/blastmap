@@ -17,7 +17,7 @@ const sha = "1111111111111111111111111111111111111111"
 
 type fake struct{}
 
-func (fake) Resolve(_ context.Context, repo, ref string) (string, string, error) {
+func (fake) Resolve(_ context.Context, _, ref string) (string, string, error) {
 	switch ref {
 	case "gone":
 		return "", "", &Unresolved{"no such tag"}

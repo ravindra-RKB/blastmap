@@ -113,3 +113,33 @@ test('approving sends the hash of the change that is on the screen', async () =>
   const post = calls.filter(([url, i]) => url === '/api/orgs/acme/fixes' && i.method === 'POST')
   expect(JSON.parse(String(post[0]?.[1].body))).toEqual({ repo: 'acme/sdk', pin: true, permissions: true, all_actions: false, base: 'c0ffee0', hash: 'abc123' })
 })
+
+test('the review queue says what is unknown instead of calling it safe', async () => {
+  const pull = {
+    repo: 'acme/sdk', number: 1, title: evil, author: 'eve', head_repo: '', created_at: '2026-12-01T00:00:00Z', synced_at: '2026-12-01T00:00:00Z',
+    changed: [], gaps: [], waiting: [{ on: 'reviewer', who: [], why: 'nobody was asked for a review yet' }], risk: { score: 0, added: [], fixed: [] },
+  }
+  answers['/api/orgs/acme/pulls'] = [
+    200,
+    {
+      pulls: [
+        { ...pull, number: 1, risk: { score: 48, added: [{ ...finding, before: 20 }], fixed: [] } },
+        { ...pull, number: 2, risk: null, why: 'working it out takes too long' },
+        { ...pull, number: 3, gaps: [{ file: 'x.yml', message: 'is not valid YAML' }] },
+        { ...pull, number: 4 },
+      ],
+      notes: [{ repo: 'acme/web', message: 'pull requests could not be read' }],
+    },
+  ]
+  window.history.replaceState(null, '', '/acme/reviews')
+  render(<App />)
+  const rows = await screen.findAllByRole('button', { name: /acme\/sdk#/ })
+  expect(rows.map((r) => r.firstElementChild?.textContent)).toEqual(['high48', 'unknown', 'not sure', 'no new risk'])
+  expect(screen.getByText(/acme\/web: pull requests could not be read/)).toBeTruthy()
+  expect(document.querySelector('img[src="x"]')).toBeNull()
+  fireEvent.click(rows[0] as HTMLElement)
+  expect(screen.getByText(/Gets worse, from 20 to 48/)).toBeTruthy()
+  fireEvent.click(rows[3] as HTMLElement)
+  expect(screen.getByText(/It changes no workflow, action or package manifest/)).toBeTruthy()
+  expect(screen.getByText(/of a deleted account/)).toBeTruthy()
+})
