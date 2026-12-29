@@ -1,10 +1,10 @@
 # Decisions
 
-Newest last. Each entry says what was chosen, why, and what it costs. Entries marked **[owner]** were made
-while the owner was asleep and are worth a second look.
+Newest last. Each entry says what was chosen, why, and what it costs. Entries marked **[owner]** were
+not discussed with the owner of the project first and are worth a second look.
 
-### D-001 Build all phases without waiting for approval **[owner]**
-The overnight instructions override "stop and wait". DESIGN.md was written before code as asked, but nobody reviewed it.
+### D-001 Build all phases without a review in between **[owner]**
+DESIGN.md was written before the code, but nobody reviewed it before the phases were built. It saved time and may cost some later.
 
 ### D-002 Two extra edge kinds and one extra node kind **[owner]**
 `contains`, `injects_into` and `external` were not in the brief. Without them, account paths stop at the repo

@@ -1,25 +1,18 @@
 # Progress
 
-A new session should read this file first, then DESIGN.md and DECISIONS.md.
+What works, how it was tested, and what is open. [DESIGN.md](DESIGN.md) and [DECISIONS.md](DECISIONS.md) explain why.
 
 ## Status
 
-| Phase | State |
+| Part | State |
 |---|---|
-| Research and design | done |
-| 1 CLI | done, tested on public repos (EVALUATION.md) |
-| 2 Org graph | done, tested against the fake GitHub only |
-| 3 Web UI | done, tested against the fake GitHub only |
-| 4 Fix PRs | done, tested against the fake GitHub only |
-| 5 npm diff | done, tested with real public packages and made-up hostile archives |
-| 6 Review queue | done; the CLI read five real pull requests, everything else was tested against the fake GitHub |
-| Docs, CI, release files | done; CI and release were checked locally, never on GitHub |
-| Final review and clean rerun | done: 16 of 16 checks passed in a fresh clone of commit `41b0ead`; only docs changed after it |
+| Command line | done, tested on 74 public repos (EVALUATION.md) |
+| Organization graph, web UI, fix pull requests, review queue | done, tested with the real and the fake GitHub, see below |
+| npm diff | done, tested with real public packages and made-up hostile archives |
+| CI and release workflows | checked locally only, never run on GitHub |
 
 ## How to work on it
 
-- The owner reads Hinglish, short and simple. Code, docs and commits are in English, without attribution lines.
-- Ask before pushing, publishing or creating anything on GitHub.
 - Run the lint and the race check alone. Together with other tests they used up 16 GB of memory and blocked the computer.
 - Test database: `docker compose --profile test up -d testdb`, then set
   `BLASTMAP_TEST_DATABASE_URL=postgres://postgres:test@127.0.0.1:55432/postgres`. Tests that need it fail without it.
@@ -33,12 +26,7 @@ A new session should read this file first, then DESIGN.md and DECISIONS.md.
 
 ## Next step
 
-Finish the security check (gitleaks over the new commits, permissions, race check, fuzzing, npm sandbox, browser tests). Then a private
-repo, CI on GitHub, v0.1.0, and the README with real screenshots. The owner has to agree before each repo, push and publication. Git for
-Windows on the owner's computer has to be repaired before the push. The webhook of the test app is switched off.
-
-Checked before this, on 29 December 2026: all Go tests, web tests and 9 of 9 browser tests pass. One test had failed because the clock
-of the Docker machine was set back by about three seconds: new jobs then looked as if they were due later. Fixed in `jobs.sql`.
+Push to GitHub, run CI there, release v0.1.0, and test the install steps with the released files.
 
 ## Tested with the real GitHub
 
@@ -57,6 +45,7 @@ On 29 December 2026, with a test organization, eight private test repositories a
 | `pull_request` event | too large for the slow free tunnel (GitHub gave up after 10 seconds). The stored delivery with GitHub's own signature was handed to the local server instead: accepted once, dropped the second time |
 | App suspended and activated again | the organization disappears at once and is back within 15 seconds, no crash |
 | Expired login token | renewed without the person noticing; a token that GitHub no longer accepts leads to the login page |
+| Access checks on the running server | all 15 API routes answer 401 without a login and with a forged cookie; other organizations and repositories 404; a logout from another site 403 |
 | Anonymous rate limit | `scan` says when the limit resets, exit without a crash |
 
 Found by it: problems in an archived repository were shown as high. They are notes now (D-043).

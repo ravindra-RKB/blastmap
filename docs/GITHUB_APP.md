@@ -5,8 +5,8 @@ You create the apps and enter the credentials yourself. BlastMap never needs a p
 There are two apps, because GitHub grants permissions per app and not per feature. An org that installs only the first one
 can never be written to by BlastMap.
 
-> The permission list is enforced by the fake GitHub in the tests, so it is known to be complete for the documented API.
-> It has not been tried with the real GitHub yet, see [MORNING.md](MORNING.md).
+> Both apps were tried with exactly these permissions in a real test organization. The fake GitHub in the tests enforces the
+> same list.
 
 ## App 1: BlastMap (read-only)
 

@@ -47,17 +47,19 @@ pick `dev-amir`. This talks to a fake GitHub on your computer, not to github.com
 docker compose --profile demo up --build -d
 ```
 
-![An attack path with its proof and the reasons for its score](docs/images/path.png)
+![An attack path with its proof and the reasons for its score](docs/images/path.jpg)
 
-Who can get hold of the npm token? Dashed lines are inferred, so BlastMap is less sure about them:
+What can this one action reach? Dashed lines are inferred, so BlastMap is less sure about them:
 
-![Everybody and everything that can reach NPM_TOKEN](docs/images/explore.png)
+![Everything that a compromised softprops/action-gh-release@v2 can reach](docs/images/explore.jpg)
 
 Which open pull request adds risk, and who does it wait for?
 
-![The review queue, with the riskiest pull request opened](docs/images/reviews.png)
+![The review queue, with the riskiest pull request opened](docs/images/reviews.jpg)
 
-*The pictures show test data.*
+*The pictures show a test organization on GitHub with planted problems. `softprops/action-gh-release` is only an example of an
+action that is not pinned, nothing is known to be wrong with it. The tags of `tj-actions/changed-files` really were changed by an
+attacker in March 2025 (CVE-2025-30066).*
 
 ## What it does
 
@@ -99,14 +101,31 @@ One Go binary, PostgreSQL for the server, React for the UI. The CLI and the serv
 
 ## Documents
 
-[Setup](docs/SETUP.md) · [GitHub Apps and permissions](docs/GITHUB_APP.md) · [Rules and score](docs/RULES.md) ·
+[Demo in two minutes](docs/DEMO.md) · [Setup](docs/SETUP.md) · [GitHub Apps and permissions](docs/GITHUB_APP.md) · [Rules and score](docs/RULES.md) ·
 [Design](docs/DESIGN.md) · [Threat model](docs/THREAT_MODEL.md) · [Evaluation](docs/EVALUATION.md) ·
 [Hard decisions explained](docs/HARD_DECISIONS.md) · [All decisions](docs/DECISIONS.md) · [Release](docs/RELEASE.md)
 
-## State
+## What was tested, and what was not
 
-The CLI was tested on public repos. The server, the fix pull requests and the review page were tested only against the fake
-GitHub in this repo, not yet with a real GitHub App.
+| | |
+|---|---|
+| Command line | 74 public repos. On 25 repos that were not used for tuning, 5 of 98 different problems were reported wrongly ([EVALUATION.md](docs/EVALUATION.md)) |
+| Server, both GitHub Apps, webhooks, fix pull requests, review page | With the real GitHub, in a test organization with 8 private repos, and in the automated tests with a fake GitHub |
+| Only with the fake GitHub | An uninstalled app, a person who may not see a repo, and organizations with many repos |
+
+[PROGRESS.md](docs/PROGRESS.md) lists every flow with its result.
+
+## Limitations
+
+- A path says what **could** happen, not that something did. `inferred` steps can be wrong, and a repo without findings is not
+  proven to be safe.
+- BlastMap reads settings and files. It does not see branch protection, rulesets, cloud roles behind OIDC, or values that a
+  step computes at run time.
+- Only npm packages connect repos. Other ecosystems are not read.
+- Fix pull requests work for organizations, not for personal accounts.
+- When GitHub takes access away from a person, BlastMap can show the old data for up to 5 minutes.
+- There is no limit on requests per user. Put a rate limit in the reverse proxy.
+- `diff npm` looks for known patterns. It was tested with hostile archives made for the tests, not with real malware.
 
 ## Licence
 

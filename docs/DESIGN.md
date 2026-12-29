@@ -1,6 +1,6 @@
 # BlastMap design
 
-Status: accepted under overnight mode (see [DECISIONS.md](DECISIONS.md), D-001). Written 2026-12-29 before any code, and
+Status: accepted without a review (see [DECISIONS.md](DECISIONS.md), D-001). Written 2026-12-29 before any code, and
 updated the same day where the build taught us something better. Background: [RESEARCH.md](RESEARCH.md).
 
 ## 1. The question we answer
@@ -316,7 +316,8 @@ Short version. [THREAT_MODEL.md](THREAT_MODEL.md) has attackers, tests and what 
 2. **The gap is thin.** See RESEARCH.md.
 3. **`actions.lock` is new** and its tool is pre-1.0. We accept `v0.0.x` and report any other version as not analyzed.
 4. **Rule b guesses.** It stays silent when a step is unknown, so it misses cases on purpose.
-5. **No real GitHub App yet.** Server phases run against a fake GitHub until the owner creates the apps.
+5. **The fake GitHub can differ from the real one.** Most tests run against it. Differences that the test organization showed were
+   corrected in both places.
 
 ## 11. Open questions
 
