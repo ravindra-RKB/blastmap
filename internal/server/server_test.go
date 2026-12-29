@@ -355,6 +355,24 @@ func TestPeopleSeeOnlyTheirRepos(t *testing.T) {
 	}
 }
 
+// The picture says that its arrows show where an attack goes.
+func TestPictureShowsOnlySteps(t *testing.T) {
+	e := setup(t)
+	bea := e.login("dev-bea")
+	for path, want := range map[string]string{
+		"/who?node=" + url.QueryEscape("secret:repo:acme/sdk/NPM_TOKEN"): "can_admin|user:olivia|org:acme|",
+		"/reach?node=" + url.QueryEscape("user:olivia"):                  "can_admin|user:olivia|org:acme|",
+	} {
+		code, body := bea.do("GET", "/api/orgs/acme"+path, "")
+		if code != 200 || !strings.Contains(body, want) {
+			t.Fatalf("%s: %d, no %q in %s", path, code, want, body)
+		}
+		if strings.Contains(body, "member_of|user:dev-bea|org:acme|") || strings.Contains(body, "member_of|user:olivia|org:acme|") {
+			t.Errorf("%s: being a member is drawn as a step", path)
+		}
+	}
+}
+
 func TestIgnore(t *testing.T) {
 	e := setup(t)
 	amir, olivia := e.login("dev-amir"), e.login("olivia")

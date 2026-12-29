@@ -63,6 +63,21 @@ var Transitions = []Transition{
 	{Repo, Poisoned, DependsOn, Backward, Job},
 }
 
+// IsStep reports whether an attack can cross an edge at all. Being a member of
+// an organization, for example, is a fact but not a step.
+func (g *Graph) IsStep(e *Edge) bool {
+	src, dst := g.Node(e.Src), g.Node(e.Dst)
+	if src == nil || dst == nil || e.Grants == None {
+		return false
+	}
+	for _, t := range Transitions {
+		if t.Edge == e.Kind && (t.Dir == Forward && t.At == src.Kind && t.To == dst.Kind || t.Dir == Backward && t.At == dst.Kind && t.To == src.Kind) {
+			return true
+		}
+	}
+	return false
+}
+
 // StartKinds are the kinds that make sense as a starting point.
 var StartKinds = []Kind{External, Action, Package, PackageVersion, User, Team, Org, Repo, Workflow, Job, Secret}
 

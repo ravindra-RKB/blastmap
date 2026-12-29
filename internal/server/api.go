@@ -249,7 +249,7 @@ func draw(g *graph.Graph, keys []string) picture {
 		p.Nodes = append(p.Nodes, n)
 	}
 	for _, e := range g.Edges() {
-		if in[e.Src] && in[e.Dst] {
+		if in[e.Src] && in[e.Dst] && g.IsStep(e) {
 			p.Edges = append(p.Edges, e)
 		}
 	}

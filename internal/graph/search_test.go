@@ -90,6 +90,37 @@ func TestAttackModel(t *testing.T) {
 	}
 }
 
+// IsStep must agree with the search: an edge that the search uses is a step.
+func TestIsStep(t *testing.T) {
+	for _, tr := range Transitions {
+		g := New()
+		g.AddNode(Node{Key: "at", Kind: tr.At})
+		g.AddNode(Node{Key: "to", Kind: tr.To})
+		src, dst := "at", "to"
+		if tr.Dir == Backward {
+			src, dst = dst, src
+		}
+		g.AddEdge(Edge{Kind: tr.Edge, Src: src, Dst: dst, Grants: Control})
+		g.AddEdge(Edge{Kind: tr.Edge, Src: src, Dst: dst, Grants: None, Props: Props{"discriminator": "x"}})
+		steps := 0
+		for _, e := range g.Edges() {
+			if g.IsStep(e) {
+				steps++
+			}
+		}
+		if len(g.Edges()) != 2 || steps != 1 {
+			t.Errorf("%+v: %d of %d edges are steps", tr, steps, len(g.Edges()))
+		}
+	}
+	g := New()
+	g.AddNode(Node{Key: "u", Kind: User})
+	g.AddNode(Node{Key: "o", Kind: Org})
+	g.AddEdge(Edge{Kind: MemberOf, Src: "u", Dst: "o", Grants: Control})
+	if g.IsStep(g.Edges()[0]) {
+		t.Error("the attack table has no step from a member to the organization")
+	}
+}
+
 func TestPathAndConfidence(t *testing.T) {
 	g := build(
 		spec{UsesAction, "job:a", "action:x@v1", Control, Confirmed},
