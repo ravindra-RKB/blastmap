@@ -126,7 +126,7 @@ func (s *Store) WriteGraph(ctx context.Context, sc Scope, g *graph.Graph, after 
 	if err != nil {
 		return err
 	}
-	return s.Tx(ctx, func(q *db.Queries) error {
+	err = s.Tx(ctx, func(q *db.Queries) error {
 		if _, err := q.LockOrg(ctx, sc.OrgID); err != nil {
 			return err
 		}
@@ -163,6 +163,23 @@ func (s *Store) WriteGraph(ctx context.Context, sc Scope, g *graph.Graph, after 
 		}
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+	return s.firstStatistics(ctx)
+}
+
+// firstStatistics makes searches fast right after the first sync. Without any
+// statistics PostgreSQL expects tiny tables and reads all nodes once per edge.
+// Later the autovacuum of PostgreSQL keeps the statistics up to date.
+func (s *Store) firstStatistics(ctx context.Context) error {
+	var never bool
+	err := s.Pool.QueryRow(ctx, "SELECT bool_or(reltuples < 0) FROM pg_class WHERE oid IN ('nodes'::regclass, 'edges'::regclass)").Scan(&never)
+	if err != nil || !never {
+		return err
+	}
+	_, err = s.Pool.Exec(ctx, "ANALYZE nodes, edges")
+	return err
 }
 
 // settle retires old facts, refreshes links between repos and marks the graph

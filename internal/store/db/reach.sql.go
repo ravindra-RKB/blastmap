@@ -23,8 +23,8 @@ WITH RECURSIVE t AS (
     WHERE n.org_id = $2 AND n.key = $8 AND n.deleted_at IS NULL
       -- A node is as visible as its edges. Only a repo can stand alone.
       AND (n.kind = 'repo' AND n.repo_id = ANY ($3::bigint[])
-           OR EXISTS (SELECT 1 FROM e WHERE e.src_id = n.id)
-           OR EXISTS (SELECT 1 FROM e WHERE e.dst_id = n.id))
+           OR EXISTS (SELECT 1 FROM e WHERE e.src_id = n.id OFFSET 0)
+           OR EXISTS (SELECT 1 FROM e WHERE e.dst_id = n.id OFFSET 0))
     UNION
     SELECT nx.id, nx.kind, h.grants
     FROM walk w
@@ -62,6 +62,9 @@ type ReachParams struct {
 // would keep one row per path, which is exponential, and a depth column would
 // repeat every state once per depth. The caller computes distances and applies
 // the depth limit on the part of the graph that this returns.
+//
+// OFFSET 0 makes PostgreSQL look up the edges of the one start node. Without it,
+// it may read all edges of the org into a hash table first.
 func (q *Queries) Reach(ctx context.Context, arg ReachParams) ([]string, error) {
 	rows, err := q.db.Query(ctx, reach,
 		arg.Transitions,
@@ -104,8 +107,8 @@ WITH RECURSIVE t AS (
     WHERE n.org_id = $2 AND n.key = $8 AND n.deleted_at IS NULL
       -- A node is as visible as its edges. Only a repo can stand alone.
       AND (n.kind = 'repo' AND n.repo_id = ANY ($3::bigint[])
-           OR EXISTS (SELECT 1 FROM e WHERE e.src_id = n.id)
-           OR EXISTS (SELECT 1 FROM e WHERE e.dst_id = n.id))
+           OR EXISTS (SELECT 1 FROM e WHERE e.src_id = n.id OFFSET 0)
+           OR EXISTS (SELECT 1 FROM e WHERE e.dst_id = n.id OFFSET 0))
     UNION
     SELECT pv.id, pv.kind, t.at_level
     FROM walk w
