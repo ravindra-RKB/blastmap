@@ -20,18 +20,25 @@ A new session should read this file first, then DESIGN.md and DECISIONS.md.
 
 - Test database: `docker compose --profile test up -d testdb`, then set
   `BLASTMAP_TEST_DATABASE_URL=postgres://postgres:test@127.0.0.1:55432/postgres`. Tests that need it fail without it.
-- `go test ./...`, `golangci-lint run ./...`, `./scripts/race.sh`, `./scripts/build.sh`
+- The tests of `internal/fix` need `git` in the PATH.
+- `go test ./...`, `golangci-lint run ./...`, `./scripts/race.sh` (in a container), `sh scripts/build.sh`
 - Web: `cd web && npm ci && npx tsc --noEmit && npx vitest run && npx oxlint --deny-warnings src e2e`
 - Browser tests: `cd web && CHANNEL=msedge npx playwright test` (they start everything they need except the test database)
 - npm sandbox: `sh scripts/sandbox-test.sh` (needs Docker, builds `blastmap:local`)
-- Generated code: `sqlc generate` (version in sqlc.yaml's CI step), golden files: `go test ./internal/cli -update`
+- Fuzzing: `sh scripts/fuzz.sh 20s`
+- Generated code: `sh scripts/generate.sh` (sqlc in a container), golden files: `go test ./internal/cli -update`
 
 ## Next step
 
-Documentation, CI and release files, then the final review.
+MORNING.md lists what the owner has to do. After that, the first work is a test with the real GitHub.
 
 ## Known gaps
 
-- Nothing in phases 2, 3, 4 and the web part of 6 was tested with the real GitHub. MORNING.md will list it.
+- Nothing in phases 2, 3, 4 and the web part of 6 was tested with the real GitHub.
 - Broken action files below test or fixture folders appear as "not analyzed".
 - After a repo rename, finding ids change, so ignores made in the web UI have to be made again.
+- Fix pull requests work for organizations. For a personal account the page says that the app is not installed.
+- What a step writes to its outputs, computed matrix values, branch protection, rulesets and cloud roles are not modelled.
+- The format of the key for actions in a subfolder in `actions.lock` was not verified with a real lockfile.
+- There is no limit on requests per user. A list of who may see what can be up to 5 minutes old.
+- The npm diff does not know when a version was published.

@@ -129,3 +129,28 @@ much access for one number. The page says that BlastMap cannot see it.
 
 ### D-032 "Not sure" ranks above "no new risk"
 A pull request with a workflow that cannot be parsed must not look harmless.
+
+### D-033 Releases are signed without a key, and start as a draft **[owner]**
+Cosign gets a short-lived certificate from the identity of the GitHub workflow, so there is no private key to protect or lose.
+The price: the name of the repo and the workflow end up in a public log for ever. The release stays a draft until you publish it.
+Nothing was released or signed yet.
+
+### D-034 Repos of the demo org start with Actions turned off
+Some of the demo workflows are unsafe on purpose. The setup script turns Actions off before it pushes them.
+
+### D-035 A workflow that has to be called by tag is a note
+The SLSA generators refuse to be called by commit. Reporting them as a problem would ask for a broken build. They are
+a short list in the code, not a general exception.
+
+### D-036 The login moves to the configured address first
+A session cookie belongs to one host name. Somebody who opens `127.0.0.1` while `localhost` is configured would never get
+signed in, so the login redirects once.
+
+### D-037 An outage keeps the old graph
+When GitHub does not answer while a repo is read, the job fails and runs again later. Writing what was read so far would
+make facts disappear and new ones appear a day later. The CLI continues instead and lists what is missing, because it has
+nothing to lose.
+
+### D-038 Public documents name no weaknesses of other projects
+EVALUATION.md lists the scanned repos and the numbers, but not who has which finding. Nothing was found that would need a
+private report: among the findings that were read by hand, none was a way in that an outside user could use today.
