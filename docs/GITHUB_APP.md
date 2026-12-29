@@ -11,7 +11,7 @@ can never be written to by BlastMap.
 ## App 1: BlastMap (read-only)
 
 For a local setup this opens the form with everything filled in. Put in the name of your organization, compare the form with
-the list below, and continue with step 8.
+the list below, turn **Allow wildcard matching** off, and continue with step 8.
 
 ```powershell
 $org = "YOUR-ORG"; Start-Process "https://github.com/organizations/$org/settings/apps/new?name=blastmap-$org&url=http://localhost:8080&callback_urls%5B%5D=http://localhost:8080/auth/callback&public=false&webhook_active=false&metadata=read&contents=read&actions=read&environments=read&secrets=read&pull_requests=read&checks=read&statuses=read&members=read&events%5B%5D=push&events%5B%5D=pull_request&events%5B%5D=pull_request_review&events%5B%5D=check_suite&events%5B%5D=status&events%5B%5D=repository&events%5B%5D=member&events%5B%5D=membership&events%5B%5D=organization&events%5B%5D=team&events%5B%5D=team_add"
@@ -21,6 +21,7 @@ $org = "YOUR-ORG"; Start-Process "https://github.com/organizations/$org/settings
    Use a test organization first.
 2. **Name:** anything that is still free, for example `blastmap-<your org>`. **Homepage URL:** your BlastMap address.
 3. **Callback URL:** `<BLASTMAP_URL>/auth/callback`, for a local setup `http://localhost:8080/auth/callback`.
+   Turn **Allow wildcard matching** off. GitHub has it on in the filled-in form, and it would also accept other paths and subdomains.
    Leave **Expire user authorization tokens** on. Leave **Request user authorization during installation** and
    **Device Flow** off.
 4. **Webhook:** active. URL `<BLASTMAP_URL>/webhooks/github`. Secret: a random value, see below. GitHub cannot
