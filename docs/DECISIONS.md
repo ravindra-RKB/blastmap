@@ -154,3 +154,13 @@ nothing to lose.
 ### D-038 Public documents name no weaknesses of other projects
 EVALUATION.md lists the scanned repos and the numbers, but not who has which finding. Nothing was found that would need a
 private report: among the findings that were read by hand, none was a way in that an outside user could use today.
+
+### D-039 One clock for jobs
+Job times are computed by the database, never by a worker. On the development computer the clock of the database container was
+2 to 4 seconds off and kept changing, so a job that was due "now" was sometimes not found. For the same reason a sync retires every edge
+that it did not write itself, instead of every edge that is "older".
+
+### D-040 Two token renewals at a time
+A refresh token of GitHub works once, so a renewal holds a lock on the session in the database while it asks GitHub. That keeps a
+database connection busy, and at most two of them per process may do so. The alternative, no lock, signed people out when two
+requests renewed at the same moment.

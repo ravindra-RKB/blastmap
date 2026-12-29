@@ -83,3 +83,13 @@ action repos that the token cannot read.
 `blastmap diff npm` was tried on four pairs of versions of real packages: chalk 5.6.0 and 5.6.2, axios 1.22.0 and 1.23.0,
 esbuild 0.27.0 and 0.28.2, express 4.21.2 and 5.1.0. It reported nothing above "medium", and nothing that was obviously wrong. That is too little for a rate. Its detection was tested with made-up
 packages only. No real malware was downloaded.
+
+## Review queue
+
+`blastmap review cli/cli --limit 5` read five open pull requests of a real repo without a token, in 17 seconds and 35 API calls.
+Draft, merge conflicts, a failed check and the requested reviewers were compared with GitHub's own answers, and all of them were
+right. None of the five changed a workflow or a package file (checked for four of them, then the free API limit was used up), so this says **nothing about
+the ranking by risk**. That part was tested with made-up pull requests only.
+
+For one pull request GitHub had no check results at all. BlastMap named only the missing review and did not say that nothing had
+been checked yet.

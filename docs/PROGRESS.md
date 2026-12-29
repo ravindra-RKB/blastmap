@@ -12,7 +12,7 @@ A new session should read this file first, then DESIGN.md and DECISIONS.md.
 | 3 Web UI | done, tested against the fake GitHub only |
 | 4 Fix PRs | done, tested against the fake GitHub only |
 | 5 npm diff | done, tested with real public packages and made-up hostile archives |
-| 6 Review queue | done, tested against the fake GitHub only |
+| 6 Review queue | done; the CLI read five real pull requests, everything else was tested against the fake GitHub |
 | Docs, CI, release files | done; CI and release were checked locally, never on GitHub |
 | Final review and clean rerun | in progress |
 
@@ -42,3 +42,4 @@ MORNING.md lists what the owner has to do. After that, the first work is a test 
 - The format of the key for actions in a subfolder in `actions.lock` was not verified with a real lockfile.
 - There is no limit on requests per user. A list of who may see what can be up to 5 minutes old.
 - The npm diff does not know when a version was published.
+- The review queue does not say when a pull request has no check results at all.
