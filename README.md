@@ -1,3 +1,7 @@
+<div align="center">
+
+<img src="docs/images/logo.svg" width="128" alt="BlastMap logo: one compromised node, and the paths that lead away from it">
+
 # BlastMap
 
 ### One hacked GitHub Action. How far can the attacker get?
@@ -5,6 +9,8 @@
 [![CI](https://github.com/ravindra-RKB/blastmap/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ravindra-RKB/blastmap/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/ravindra-RKB/blastmap)](https://github.com/ravindra-RKB/blastmap/releases)
 [![Licence](https://img.shields.io/badge/licence-Apache--2.0-blue)](LICENSE)
+
+</div>
 
 BlastMap reads the GitHub Actions workflows of a repo or a whole organization. It shows the **path an attacker would take**,
 from one compromised action to your secrets, your packages and your production, with a file and a line for every step.
