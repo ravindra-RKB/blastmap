@@ -10,7 +10,7 @@ What works, how it was tested, and what is open. [DESIGN.md](DESIGN.md) and [DEC
 | Organization graph, web UI, fix pull requests, review queue | done, tested with the real and the fake GitHub, see below |
 | npm diff | done, tested with real public packages and made-up hostile archives |
 | CI | runs on GitHub: tests with race check, lint, vulnerabilities, fuzzing, browser tests, npm sandbox, self scan |
-| Release workflow | checked locally only, never run on GitHub |
+| Release | v0.1.0 is published. Signature and all six checksums were verified after the download; the Windows and Linux (amd64) programs were run, the macOS and ARM ones were not |
 
 ## How to work on it
 
@@ -27,7 +27,8 @@ What works, how it was tested, and what is open. [DESIGN.md](DESIGN.md) and [DEC
 
 ## Next step
 
-Release v0.1.0, and check the signature, the checksum and the install steps with the released files.
+Try the parts that need more than one test account: an uninstalled app, a second person without access, and an organization with
+more than 100 repositories.
 
 ## Tested with the real GitHub
 

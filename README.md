@@ -26,7 +26,9 @@ could not be analyzed is listed too, instead of being skipped silently.
 
 ## Try it
 
-One repo, no server and no account. You need [Go](https://go.dev/dl/) 1.27.
+One repo, no server and no account. Download the program from the
+[releases](https://github.com/ravindra-RKB/blastmap/releases) ([check the signature](docs/RELEASE.md#how-users-check-a-download)),
+or build it with [Go](https://go.dev/dl/) 1.27:
 
 ```powershell
 go build -o bin/ ./cmd/blastmap
