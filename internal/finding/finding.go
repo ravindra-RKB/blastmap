@@ -127,6 +127,10 @@ func Build(ctx context.Context, g *graph.Graph, raws []rules.Raw, defs []rules.R
 		if err != nil {
 			return nil, err
 		}
+		if f.Severity != Note && archived(g, f.Repo) {
+			f.Severity = Note
+			f.Score = Score{Why: []string{"recorded as a note: the repository is archived and therefore read-only, so no push, issue or pull request can start its workflows"}}
+		}
 		f.edges = []string{r.Edge}
 		// Two jobs that run the same line, for example in a composite action,
 		// have one problem, not two.
@@ -186,6 +190,11 @@ func cover(list []Finding) {
 			}
 		}
 	}
+}
+
+func archived(g *graph.Graph, repo string) bool {
+	n := g.Node("repo:" + strings.ToLower(repo))
+	return n != nil && n.Props["archived"] == true
 }
 
 // place identifies the line that has to change.

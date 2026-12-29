@@ -175,3 +175,10 @@ because some libraries contain code of others and say so only there. For the web
 cytoscape-dagre contain eight other projects that a person had to look up. Their texts are in `scripts/notices/embedded`, tied to the
 version that was looked at, so an update of these two stops the program until somebody has looked again. The program also stops at a
 licence it does not know, such as the GPL.
+
+### D-043 Findings in archived repositories are notes
+An archived repository is read-only: nobody can push, open an issue or a pull request, and GitHub says that its scheduled workflows stop.
+The first run on a real organization showed such a workflow as "high", which sends people to the wrong place first. It stays visible as
+a note, because an owner can unarchive the repository at any time. Not tested: events that need no write access, such as `watch` and
+`fork`. Actions that other repositories use from an archived repository are not affected, because their risk is in the repository that
+uses them.

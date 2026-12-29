@@ -12,6 +12,7 @@ import (
 
 	"blastmap/internal/analyze"
 	"blastmap/internal/finding"
+	"blastmap/internal/graph"
 	"blastmap/internal/rules"
 	"blastmap/internal/source"
 	"blastmap/internal/workflow"
@@ -350,5 +351,45 @@ func TestIgnore(t *testing.T) {
 	}
 	if _, err := scan("ignore:\n  - rule: unpinned-action\n"); err == nil {
 		t.Error("an entry without a reason and expiry must be an error")
+	}
+}
+
+// Nothing starts the workflows of an archived repository, so its findings are
+// notes. A repository that is not archived keeps its own level.
+func TestArchivedRepository(t *testing.T) {
+	rep := run(t, "vulnerable-release", "injection")
+	before := map[string]finding.Severity{}
+	for _, f := range rep.Findings {
+		before[f.ID] = f.Severity
+	}
+	rep.Graph.AddNode(graph.Node{Key: analyze.RepoKey("acme/vulnerable-release"), Kind: graph.Repo, Props: graph.Props{"archived": true}})
+	rep.Graph.AddNode(graph.Node{Key: analyze.RepoKey("acme/injection"), Kind: graph.Repo, Props: graph.Props{"archived": false}})
+	e, err := rules.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, err := Evaluate(t.Context(), rep.Graph, e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(after) != len(before) {
+		t.Errorf("%d findings, want %d: they must not disappear", len(after), len(before))
+	}
+	archived, other := 0, 0
+	for _, f := range after {
+		if f.Repo != "acme/vulnerable-release" {
+			other++
+			if f.Severity != before[f.ID] {
+				t.Errorf("%s in %s changed from %s to %s", f.Rule, f.Repo, before[f.ID], f.Severity)
+			}
+			continue
+		}
+		archived++
+		if f.Severity != finding.Note || f.Score.Total != 0 || !strings.Contains(strings.Join(f.Score.Why, " "), "archived") {
+			t.Errorf("%s is %s, score %d, %v", f.Rule, f.Severity, f.Score.Total, f.Score.Why)
+		}
+	}
+	if archived == 0 || other == 0 {
+		t.Errorf("%d findings in the archived repository, %d in the other one", archived, other)
 	}
 }

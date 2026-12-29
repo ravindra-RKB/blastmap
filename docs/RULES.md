@@ -4,7 +4,8 @@ Go code reads the files and builds the graph. The rules are small [Rego](https:/
 files in [internal/rules/builtin](../internal/rules/builtin) that look at the graph only. `blastmap rules` lists them.
 
 Every result is a **finding** with a score or a **note**. A note is a pattern that looks dangerous but is stopped by
-something BlastMap understood, for example a condition that excludes forks. Notes never fail a build.
+something BlastMap understood, for example a condition that excludes forks. Everything in an archived repository is a note
+too, as long as BlastMap knows the repository from an organization sync. Notes never fail a build.
 
 ## unpinned-action
 
