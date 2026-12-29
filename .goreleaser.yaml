@@ -4,6 +4,7 @@ before:
   hooks:
     - npm --prefix web ci --ignore-scripts --no-audit
     - npm --prefix web run build
+    - go run ./scripts/notices -check
 builds:
   - main: ./cmd/blastmap
     env: [CGO_ENABLED=0]
@@ -17,7 +18,7 @@ archives:
     format_overrides:
       - goos: windows
         formats: [zip]
-    files: [LICENSE, README.md, docs/RULES.md, docs/SETUP.md, docs/GITHUB_APP.md, .env.example]
+    files: [LICENSE, THIRD_PARTY_NOTICES.txt, README.md, docs/RULES.md, docs/SETUP.md, docs/GITHUB_APP.md, .env.example]
 checksum:
   name_template: checksums.txt
 # One signature over the checksums covers every file.

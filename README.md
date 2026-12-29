@@ -110,4 +110,5 @@ GitHub in this repo, not yet with a real GitHub App.
 
 ## Licence
 
-[Apache License 2.0](LICENSE)
+[Apache License 2.0](LICENSE). The libraries inside the binary have their own licences, see
+[THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).

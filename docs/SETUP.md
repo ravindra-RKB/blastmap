@@ -82,4 +82,5 @@ go test ./...
 | Browser tests | `cd web`, `npx playwright test`. `CHANNEL=msedge` uses an installed browser |
 | Fuzzing | `go test ./internal/workflow -fuzz 'FuzzParse$' -fuzztime 1m` |
 | Generated SQL code | `sh scripts/generate.sh` |
+| Licences of the libraries | `go run ./scripts/notices`, after a library was added or updated. CI checks the result |
 | Golden files | `go test ./internal/cli -update`, then read the diff |

@@ -64,8 +64,7 @@ docker build -t blastmap:local .
   surprises anyway.
 - **Never run on GitHub:** the CI workflows and the release workflow. They were checked with actionlint and BlastMap, and
   their commands were run on this computer.
-- **No signed release.** You asked for that. The config builds all six archives locally. Signing was not tried. The
-  file with the licences of the libraries inside the binary is still missing, see [RELEASE.md](RELEASE.md).
+- **No signed release.** You asked for that. The config builds all six archives locally. Signing was not tried.
 - **`scripts/demo-org.sh`** was tried only against a stand-in for `gh` and local folders.
 - **Fix pull requests** work only for organizations. For a personal account the page says that the app is not installed.
 - **BlastMap cannot see** branch protection, rulesets, cloud roles behind OIDC, and what a step computes at run time. It says so

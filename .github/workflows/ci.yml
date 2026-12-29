@@ -115,6 +115,9 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+      - name: The licences of the libraries are up to date
+        run: go run ./scripts/notices -check
+        working-directory: .
       - run: npx --no-install playwright install --with-deps chromium
       - run: npm run e2e
 

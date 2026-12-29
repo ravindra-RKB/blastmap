@@ -4,17 +4,18 @@ Nothing here has been run on GitHub yet. `goreleaser release --snapshot` was run
 
 ## Once, before the first release
 
-1. Add a file with the licences of the libraries inside the binary, and list it in `.goreleaser.yaml`. MIT, BSD and Apache-2.0
-   ask for that when a binary is passed on. **This file does not exist yet.**
-2. Create the GitHub repo and push. Then rename the Go module from `blastmap` to `github.com/<owner>/blastmap`
+1. Create the GitHub repo and push. Then rename the Go module from `blastmap` to `github.com/<owner>/blastmap`
    (`go.mod` and all imports, and the `ldflags` in `.goreleaser.yaml`, `Dockerfile` and `scripts/build.sh`), if people
    should be able to use `go install`.
-3. In the repo: **Settings > Environments > New environment > release**. Add yourself as required reviewer, and allow only
+2. In the repo: **Settings > Environments > New environment > release**. Add yourself as required reviewer, and allow only
    tags `v*`.
-4. **Settings > Rules > Rulesets**: protect `main`, and protect tags `v*` so that only you can create them.
+3. **Settings > Rules > Rulesets**: protect `main`, and protect tags `v*` so that only you can create them.
 
 Signing uses [cosign](https://docs.sigstore.dev/) without a key: GitHub proves which workflow made the signature. The
 signature and the name of the repo are written to a **public** log, also when the repo is private.
+
+Every archive contains `LICENSE` and `THIRD_PARTY_NOTICES.txt`, the licences of all libraries inside the binary. The release
+stops when that file is out of date. The Docker image does not contain the two files yet. Add them before you publish an image.
 
 ## Each release
 

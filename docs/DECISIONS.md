@@ -168,3 +168,10 @@ requests renewed at the same moment.
 ### D-041 The licence is Apache-2.0
 Chosen by the owner. It lets anybody use and change the code, and it includes a patent grant, which MIT does not. The libraries inside
 the binary and the web UI use MIT, BSD or Apache-2.0, which all fit.
+
+### D-042 The licences of the libraries are collected by a program
+`scripts/notices` asks Go and npm what is inside a release and copies the licence texts. It also reads the comments of the source files,
+because some libraries contain code of others and say so only there. For the web UI that does not work: cytoscape and
+cytoscape-dagre contain eight other projects that a person had to look up. Their texts are in `scripts/notices/embedded`, tied to the
+version that was looked at, so an update of these two stops the program until somebody has looked again. The program also stops at a
+licence it does not know, such as the GPL.
