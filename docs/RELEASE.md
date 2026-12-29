@@ -19,6 +19,8 @@ stops when that file is out of date. The Docker image has both files in `/licens
 
 ## Each release
 
+Write the text of the release into [release-notes.md](release-notes.md) and commit it first.
+
 ```powershell
 git tag -a v0.1.0 -m "v0.1.0"
 ```
