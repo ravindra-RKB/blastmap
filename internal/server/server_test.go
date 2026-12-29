@@ -30,6 +30,8 @@ import (
 	"blastmap/internal/server"
 	"blastmap/internal/store"
 	"blastmap/internal/testdb"
+
+	"github.com/jackc/pgx/v5"
 )
 
 func TestMain(m *testing.M) {
@@ -114,6 +116,7 @@ func setup(t *testing.T) *env {
 	if err := e.w.Drain(context.Background()); err != nil {
 		t.Fatal(err)
 	}
+	e.synced()
 	srv := httptest.NewUnstartedServer(nil)
 	e.url = "http://" + srv.Listener.Addr().String()
 	e.cfg = &config.Config{
@@ -137,6 +140,22 @@ func setup(t *testing.T) *env {
 		}
 	})
 	return e
+}
+
+// synced fails when a job is left, because its result would be missing.
+func (e *env) synced() {
+	e.t.Helper()
+	rows, err := e.st.Pool.Query(context.Background(), "SELECT kind || ' ' || state || ', attempts ' || attempts || ', due in ' || run_at - clock_timestamp() || ': ' || last_error FROM jobs WHERE state <> 'done'")
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	left, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	if len(left) > 0 {
+		e.t.Fatalf("the sync is not finished:\n%s", strings.Join(left, "\n"))
+	}
 }
 
 type person struct {
