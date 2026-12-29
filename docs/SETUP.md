@@ -30,7 +30,14 @@ docker compose --profile demo up --build -d
 
 1. Start PostgreSQL: `docker compose up -d db`, or use your own (version 16 or newer).
 2. Create the GitHub App, see [GITHUB_APP.md](GITHUB_APP.md), and fill in `.env`.
-3. Build with the web UI: `sh scripts/build.sh`. It needs Go and Node.js 24.
+3. Build with the web UI. It needs Go and Node.js 24. On Linux, macOS and in Git Bash: `sh scripts/build.sh`. In PowerShell:
+
+   ```powershell
+   npm --prefix web ci --ignore-scripts
+   npm --prefix web run build
+   go build -o bin/ ./cmd/blastmap
+   ```
+
 4. Start: `.\bin\blastmap.exe serve --with-worker --env-file .env`. It creates the database tables itself.
 5. Open the address, sign in, and wait for the first sync.
 
@@ -71,6 +78,7 @@ go test ./...
 | Race check | `./scripts/race.sh`, in a container, so it also works on Windows |
 | npm sandbox | `sh scripts/sandbox-test.sh` |
 | Web | `cd web`, `npm ci --ignore-scripts`, `npm run build`, `npm test`, `npm run lint` |
+| Tests of `fix` | need `git` in the PATH |
 | Browser tests | `cd web`, `npx playwright test`. `CHANNEL=msedge` uses an installed browser |
 | Fuzzing | `go test ./internal/workflow -fuzz 'FuzzParse$' -fuzztime 1m` |
 | Generated SQL code | `sh scripts/generate.sh` |

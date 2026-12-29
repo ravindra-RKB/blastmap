@@ -49,7 +49,15 @@ docker compose --profile demo up --build -d
 
 ![An attack path with its proof and the reasons for its score](docs/images/path.png)
 
-*The picture shows test data.*
+Who can get hold of the npm token? Dashed lines are inferred, so BlastMap is less sure about them:
+
+![Everybody and everything that can reach NPM_TOKEN](docs/images/explore.png)
+
+Which open pull request adds risk, and who does it wait for?
+
+![The review queue, with the riskiest pull request opened](docs/images/reviews.png)
+
+*The pictures show test data.*
 
 ## What it does
 
