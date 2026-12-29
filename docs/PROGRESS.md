@@ -9,7 +9,8 @@ What works, how it was tested, and what is open. [DESIGN.md](DESIGN.md) and [DEC
 | Command line | done, tested on 74 public repos (EVALUATION.md) |
 | Organization graph, web UI, fix pull requests, review queue | done, tested with the real and the fake GitHub, see below |
 | npm diff | done, tested with real public packages and made-up hostile archives |
-| CI and release workflows | checked locally only, never run on GitHub |
+| CI | runs on GitHub: tests with race check, lint, vulnerabilities, fuzzing, browser tests, npm sandbox, self scan |
+| Release workflow | checked locally only, never run on GitHub |
 
 ## How to work on it
 
@@ -26,7 +27,7 @@ What works, how it was tested, and what is open. [DESIGN.md](DESIGN.md) and [DEC
 
 ## Next step
 
-Push to GitHub, run CI there, release v0.1.0, and test the install steps with the released files.
+Release v0.1.0, and check the signature, the checksum and the install steps with the released files.
 
 ## Tested with the real GitHub
 

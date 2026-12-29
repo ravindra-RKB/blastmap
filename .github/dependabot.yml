@@ -1,20 +1,26 @@
+# One pull request per ecosystem and month, because each one starts the whole CI.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
-    schedule: {interval: weekly}
+    schedule: {interval: monthly}
+    groups: {all: {patterns: ["*"]}}
     cooldown: {default-days: 7} # most bad releases are found within days
   - package-ecosystem: gomod
     directory: /
-    schedule: {interval: weekly}
+    schedule: {interval: monthly}
+    groups: {all: {patterns: ["*"]}}
     cooldown: {default-days: 7}
   - package-ecosystem: npm
     directory: /web
-    schedule: {interval: weekly}
+    schedule: {interval: monthly}
+    groups: {all: {patterns: ["*"]}}
     cooldown: {default-days: 7}
   - package-ecosystem: docker
     directory: /
-    schedule: {interval: weekly}
+    schedule: {interval: monthly}
+    groups: {all: {patterns: ["*"]}}
   - package-ecosystem: docker-compose
     directory: /
-    schedule: {interval: weekly}
+    schedule: {interval: monthly}
+    groups: {all: {patterns: ["*"]}}
