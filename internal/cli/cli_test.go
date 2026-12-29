@@ -10,8 +10,10 @@ import (
 	"os"
 	osexec "os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"blastmap/internal/fakegithub"
 	"blastmap/internal/ghapi"
@@ -209,6 +211,28 @@ func TestBinaryDoesNotLinkTestCode(t *testing.T) {
 	for _, bad := range []string{"blastmap/internal/fakegithub", "blastmap/internal/testdb", "testing"} {
 		if strings.Contains("\n"+strings.ReplaceAll(string(out), "\r", ""), "\n"+bad+"\n") {
 			t.Errorf("the binary links %s", bad)
+		}
+	}
+}
+
+func TestRateLimitHint(t *testing.T) {
+	reset := time.Now().Add(time.Hour)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("X-RateLimit-Remaining", "0")
+		w.Header().Set("X-RateLimit-Reset", strconv.FormatInt(reset.Unix(), 10))
+		http.Error(w, `{"message":"API rate limit exceeded"}`, http.StatusForbidden)
+	}))
+	defer srv.Close()
+	t.Setenv("GITHUB_API_URL", srv.URL)
+	t.Setenv("GH_TOKEN", "")
+	for token, hint := range map[string]bool{"": true, "some-token": false} {
+		t.Setenv("GITHUB_TOKEN", token)
+		code, _, errs := exec("scan", "acme/sdk")
+		if code != 2 || !strings.Contains(errs, "resets at "+reset.Add(time.Second).UTC().Format(time.RFC3339)) {
+			t.Errorf("token %q: %d %s", token, code, errs)
+		}
+		if strings.Contains(errs, "GITHUB_TOKEN") != hint {
+			t.Errorf("token %q: %s", token, errs)
 		}
 	}
 }
