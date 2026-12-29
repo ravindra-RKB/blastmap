@@ -40,9 +40,28 @@ push, publication and tunnel.
 Checked before this, on 29 December 2026: all Go tests, web tests and 9 of 9 browser tests pass. One test had failed because the clock
 of the Docker machine was set back by about three seconds: new jobs then looked as if they were due later. Fixed in `jobs.sql`.
 
+## Tested with the real GitHub
+
+On 29 December 2026, with a test organization, eight private test repositories and two apps:
+
+| Flow | Result |
+|---|---|
+| Login, cancelled login, logout, login again | works; no session after a cancel, 401 after the logout |
+| Sync of private, empty and archived repositories | commit, state, secret names and environments equal GitHub in all 8 |
+| Pagination | 8 repositories in pages of 3, and 505 tags of `golang/go` in pages of 100, none missing or twice |
+| Findings | the planted problems were found, nothing in the clean repository |
+| Fix pull request | right branch, one changed line, the commit SHAs equal the tags; the second run returned the same pull request |
+| Fix with an app that may only read | GitHub answers 422, the page says which permissions to check, nothing was written |
+| Review queue | three pull requests: added risk, less risk, waiting for a check |
+| Anonymous rate limit | `scan` says when the limit resets, exit without a crash |
+
+Found by it: problems in an archived repository were shown as high. They are notes now (D-043).
+
+Not yet tested with it: webhooks, a person without access to a repository, an expired token, an uninstalled app. These work with the
+fake GitHub in the tests.
+
 ## Known gaps
 
-- Nothing in phases 2, 3, 4 and the web part of 6 was tested with the real GitHub.
 - Broken action files below test or fixture folders appear as "not analyzed".
 - After a repo rename, finding ids change, so ignores made in the web UI have to be made again.
 - Fix pull requests work for organizations. For a personal account the page says that the app is not installed.
