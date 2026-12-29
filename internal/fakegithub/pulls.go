@@ -162,8 +162,9 @@ func (s *Server) oauthRoutes() {
 		}
 		state := "&iss=" + escape("http://"+r.Host+"/login/oauth") + "&state=" + escape(query(r.URL, "state"))
 		if query(r.URL, "cancel") != "" {
-			http.Redirect(w, r, back+sep+"error=access_denied&error_description=The+user+has+denied+your+application+access."+
-				"&error_uri="+escape("https://docs.github.com/apps/managing-oauth-apps/troubleshooting-authorization-request-errors/#access-denied")+state, http.StatusFound) //nolint:gosec // as below
+			denied := "error=access_denied&error_description=The+user+has+denied+your+application+access.&error_uri=" +
+				escape("https://docs.github.com/apps/managing-oauth-apps/troubleshooting-authorization-request-errors/#access-denied")
+			http.Redirect(w, r, back+sep+denied+state, http.StatusFound) //nolint:gosec // as below
 			return
 		}
 		login := query(r.URL, "login")
