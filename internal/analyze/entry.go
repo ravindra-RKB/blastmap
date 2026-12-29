@@ -3,6 +3,7 @@ package analyze
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	"blastmap/internal/graph"
@@ -245,11 +246,18 @@ func (a *analyzer) evNode(file string, line int) []graph.Evidence {
 	return a.ev(file, line)
 }
 
-// resolveRefs replaces inputs.X and env.X with what they were set to.
+// resolveRefs replaces inputs.X, env.X and needs.X.outputs.Y with what they were
+// set to. The output of a step is computed at run time and stays unknown.
 func (a *analyzer) resolveRefs(refs []string, w *workflow.Workflow, j *workflow.Job, s *flatStep) []string {
 	var out []string
 	for _, r := range refs {
 		for _, x := range expandInput(r, s.inputs) {
+			if strings.HasPrefix(x, "needs.") {
+				for _, y := range jobOutput(x, w, j, 0) {
+					out = appendNew(out, y)
+				}
+				continue
+			}
 			name, isEnv := strings.CutPrefix(x, "env.")
 			if !isEnv {
 				out = appendNew(out, x)
@@ -270,6 +278,31 @@ func (a *analyzer) resolveRefs(refs []string, w *workflow.Workflow, j *workflow.
 		}
 	}
 	return out
+}
+
+// jobOutput returns what an output of an earlier job was set to, or the
+// reference itself when that is not known.
+func jobOutput(ref string, w *workflow.Workflow, j *workflow.Job, depth int) []string {
+	parts := strings.Split(ref, ".")
+	if len(parts) != 4 || parts[0] != "needs" || parts[2] != "outputs" || depth > 5 {
+		return []string{ref}
+	}
+	for _, from := range w.Jobs {
+		if !strings.EqualFold(from.ID, parts[1]) || !slices.ContainsFunc(j.Needs, func(n string) bool { return strings.EqualFold(n, from.ID) }) {
+			continue
+		}
+		for _, kv := range from.Outputs {
+			if !strings.EqualFold(kv.Key, parts[3]) {
+				continue
+			}
+			var out []string
+			for _, r := range valueRefs(kv.Value, nil) {
+				out = appendNew(out, jobOutput(r, w, from, depth+1)...)
+			}
+			return out
+		}
+	}
+	return []string{ref}
 }
 
 // Checkouts of untrusted code.
@@ -453,10 +486,10 @@ func (a *analyzer) prCheckout(w *workflow.Workflow, j *workflow.Job, s *flatStep
 			}
 		}
 		for _, r := range refs {
-			switch {
-			case r == "github.event.pull_request.head.sha", r == "github.event.pull_request.merge_commit_sha":
+			switch r {
+			case "github.event.pull_request.head.sha", "github.event.pull_request.merge_commit_sha":
 				t.events = appendNew(t.events, "pull_request_target")
-			case r == "github.event.workflow_run.head_sha", r == "github.event.workflow_run.head_commit.id":
+			case "github.event.workflow_run.head_sha", "github.event.workflow_run.head_commit.id":
 				t.events = appendNew(t.events, "workflow_run")
 			}
 		}

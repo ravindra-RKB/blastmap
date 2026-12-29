@@ -21,7 +21,10 @@ code in your job.
 - "Third party" means: not GitHub (`actions/*`, `github/*`) and not the owner of the scanned repo.
 - A workflow that is covered by `.github/workflows/actions.lock` counts as pinned, because the runner then uses the
   locked commit. Reusable workflows are not covered by the lockfile.
-- Actions that a pinned action calls by tag are reported too. Pinning the outer action does not help against them.
+- Actions that a pinned action calls by tag are reported too. Pinning the outer action does not help against them. An
+  unpinned action that calls another part of its own repo is reported once.
+- The generators of [SLSA](https://github.com/slsa-framework/slsa-github-generator) refuse to be called by commit. They are
+  shown as a note, and `blastmap fix` leaves them alone.
 - `blastmap fix` can write the pins.
 
 ## secret-exposed-to-unpinned-action
@@ -57,7 +60,8 @@ steps:
   - run: npm install     # finding: install scripts of the pull request run here
 ```
 
-- `actions/checkout` from v7 refuses this without `allow-unsafe-pr-checkout`, so BlastMap does not report it then.
+- `actions/checkout` from v7 refuses this without `allow-unsafe-pr-checkout`, so it is only a note then.
+- When the repo or ref to check out is computed at run time, BlastMap cannot decide and says so under "not analyzed".
 - Paths that need `pull_request_target` are inferred. Since 2026-12-02 public repos block that event unless a policy
   allows it, and reading the policy would need write access to the repo's administration.
 - Conditions that only let members, one account or branches of the same repo through turn the finding into a note.
@@ -74,7 +78,8 @@ Text that an outside user writes is pasted into a script before the shell starts
     TITLE: ${{ github.event.issue.title }}
 ```
 
-It follows values through `env`, inputs of composite actions and reusable workflows, and job outputs where it can.
+It follows values through `env`, inputs of composite actions and reusable workflows, and job outputs. It does not know
+what a step writes to its outputs, or a matrix that is computed at run time.
 
 ## Score
 

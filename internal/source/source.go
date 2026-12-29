@@ -98,11 +98,9 @@ func Local(dir string) (*Files, error) {
 		return nil, err
 	}
 	f := &Files{Repo: "local/" + cleanName(filepath.Base(abs)), Data: map[string][]byte{}}
-	if r, c := gitInfo(root); true {
-		if r != "" {
-			f.Repo = r
-		}
-		f.Commit = c
+	origin, commit := gitInfo(root)
+	if f.Commit = commit; origin != "" {
+		f.Repo = origin
 	}
 	entries, manifests := 0, 0
 	err = fs.WalkDir(root.FS(), ".", func(p string, d fs.DirEntry, err error) error {

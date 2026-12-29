@@ -182,6 +182,62 @@ func TestLessonsFromPublicRepos(t *testing.T) {
 		"high pypa/gh-action-pypi-publish@release/v1 | the job runs \"pypa/gh-action-pypi-publish@release/v1\" and can request an OIDC token, so this looks like trusted publishing; the package name is a guess from py/pyproject.toml")
 }
 
+func TestInjectionThroughJobOutputs(t *testing.T) {
+	e, err := rules.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wf := func(needs, output, use string) string {
+		return `on: issues
+permissions: {contents: write}
+jobs:
+  read:
+    runs-on: x
+    outputs: {title: "` + output + `"}
+    steps: [{run: "true"}]
+  pass:
+    needs: read
+    runs-on: x
+    outputs: {again: "${{ needs.read.outputs.title }}"}
+    steps: [{run: "true"}]
+  say:
+    needs: ` + needs + `
+    runs-on: x
+    steps:
+      - run: echo "` + use + `"
+`
+	}
+	const title = "${{ github.event.issue.title }}"
+	for name, tt := range map[string]struct {
+		file string
+		want int
+	}{
+		"direct":             {wf("read", title, "${{ needs.read.outputs.title }}"), 1},
+		"through two jobs":   {wf("pass", title, "${{ needs.pass.outputs.again }}"), 1},
+		"upper case":         {wf("read", title, "${{ needs.READ.outputs.Title }}"), 1},
+		"number":             {wf("read", "${{ github.event.issue.number }}", "${{ needs.read.outputs.title }}"), 0},
+		"compared only":      {wf("read", "${{ github.event.issue.title == 'x' }}", "${{ needs.read.outputs.title }}"), 0},
+		"not in needs":       {wf("pass", title, "${{ needs.read.outputs.title }}"), 0}, // GitHub gives an empty string
+		"other output":       {wf("read", title, "${{ needs.read.outputs.name }}"), 0},
+		"result, not output": {wf("read", title, "${{ needs.read.result }}"), 0},
+		"job needs itself":   {strings.Replace(wf("pass", title, "${{ needs.pass.outputs.again }}"), "needs: read", "needs: pass", 1), 0},
+	} {
+		rep, err := Run(context.Background(), []analyze.Input{{Repo: "acme/app", Files: map[string][]byte{".github/workflows/w.yml": []byte(tt.file)}}}, e)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		for _, f := range rep.Findings {
+			if f.Rule == "script-injection" && f.Severity != finding.Note {
+				n++
+			}
+		}
+		if n != tt.want {
+			t.Errorf("%s: %d findings, want %d (%v)", name, n, tt.want, rep.Findings)
+		}
+	}
+}
+
 // What cannot be decided has to be said, not skipped.
 func TestComputedCheckoutIsReported(t *testing.T) {
 	e, err := rules.New(nil)

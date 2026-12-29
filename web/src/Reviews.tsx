@@ -144,7 +144,7 @@ function Detail({ p }: { p: QueueRow }) {
             <ul>
               {p.gaps.map((g) => (
                 <li key={`${g.file}${g.line}${g.message}`}>
-                  <code>{g.file}</code> {g.message}
+                  {g.file && <code>{g.file}</code>} {g.message}
                 </li>
               ))}
             </ul>
