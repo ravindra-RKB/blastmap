@@ -9,6 +9,7 @@ import (
 
 	"blastmap/internal/graph"
 	"blastmap/internal/playground"
+	"blastmap/internal/racebuild"
 )
 
 // The test binary plays the role of the blastmap binary.
@@ -58,6 +59,10 @@ func TestRun(t *testing.T) {
 		grow += "s" + itoa(i+1) + " := concat(\"\", [s" + itoa(i) + ", s" + itoa(i) + "])\n"
 	}
 	grow += "finding contains {\"message\": s" + itoa(40) + "}\n"
+	memory := "MiB of memory"
+	if racebuild.On {
+		memory = "and was stopped" // no kernel limit there, so the time limit can come first
+	}
 	for _, tt := range []struct {
 		name, src, want string
 		findings        int
@@ -71,7 +76,7 @@ func TestRun(t *testing.T) {
 		{"network", head + `finding contains {"message": r.body} if r := http.send({"method": "get", "url": "http://127.0.0.1"})`, "http.send", 0},
 		{"environment", head + `finding contains {"message": "x"} if opa.runtime().env.PATH`, "opa.runtime", 0},
 		{"endless work", loop, "ran longer than", 0},
-		{"memory", grow, "MiB of memory", 0},
+		{"memory", grow, memory, 0},
 		{"too large", head + strings.Repeat("# x\n", 20000), "larger than", 0},
 		{"wrong package", strings.Replace(head, "blastmap.rules.mine", "system.main", 1) + `finding contains {"message": "x"}`, "package must be", 0},
 	} {

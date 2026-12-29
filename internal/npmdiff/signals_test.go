@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"blastmap/internal/racebuild"
 )
 
 func list(src string) string {
@@ -138,6 +140,10 @@ func TestPositions(t *testing.T) {
 // Input of a stranger must not take long, whatever it looks like.
 func TestScanIsFast(t *testing.T) {
 	const n = 1 << 20
+	limit := 4 * time.Second // an algorithm that is not linear needs minutes
+	if racebuild.On {
+		limit *= 8
+	}
 	for name, src := range map[string]string{
 		"open brackets": strings.Repeat("[", n),
 		"strings":       strings.Repeat("'a'+", n/4),
@@ -156,7 +162,7 @@ func TestScanIsFast(t *testing.T) {
 	} {
 		start := time.Now()
 		scanJS(src)
-		if d := time.Since(start); d > 4*time.Second {
+		if d := time.Since(start); d > limit {
 			t.Errorf("%s: %s", name, d)
 		}
 	}
