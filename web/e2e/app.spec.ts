@@ -147,12 +147,17 @@ test('the review queue starts with the pull request that adds the most risk', as
 })
 
 test('it works on a phone', async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 700 })
+  // 320 is the narrowest width that WCAG asks for. It also leaves room for the wider fonts of other systems.
+  await page.setViewportSize({ width: 320, height: 700 })
   await login(page, 'olivia')
-  for (const name of ['Findings', 'Explore', 'Reviews', 'Fixes', 'Coverage', 'Rule playground']) {
-    await page.getByRole('link', { name }).click()
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  const pages = { Findings: 'Findings', Explore: 'Explore', Reviews: 'Review queue', Fixes: 'Fixes', Coverage: 'Coverage', 'Rule playground': 'Rule playground' }
+  for (const [link, heading] of Object.entries(pages)) {
+    await page.getByRole('link', { name: link }).click()
+    // Without the name this also matches the page before, and an empty page is never too wide.
+    await expect(page.getByRole('heading', { level: 1, name: heading, exact: true })).toBeVisible()
+    await page.waitForLoadState('networkidle')
+    await expect(page.getByRole('status')).toHaveCount(0)
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
-    expect(wide, `${name} scrolls sideways`).toBeLessThanOrEqual(0)
+    expect.soft(wide, `${link} scrolls sideways`).toBeLessThanOrEqual(0)
   }
 })

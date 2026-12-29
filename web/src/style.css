@@ -79,7 +79,7 @@ li.detail { display: block; }
 .ignore { display: grid; gap: 0.5rem; }
 .ignore label { display: grid; gap: 0.15rem; }
 .explore-bar { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.75rem 1.5rem; }
-.search { flex: 1 1 22rem; }
+.search { flex: 1 1 22rem; min-width: 0; }
 .search > div { display: flex; gap: 0.4rem; margin-bottom: 0.4rem; }
 .search input { flex: 1; min-width: 0; }
 .results { max-height: 13rem; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
