@@ -33,9 +33,9 @@ A new session should read this file first, then DESIGN.md and DECISIONS.md.
 
 ## Next step
 
-Test with the real GitHub: test organization and apps from the owner, then login, sync, webhooks, fix pull requests, review
-queue and errors. After that a security check, a private repo, CI on GitHub, and v0.1.0. The owner has to agree before each repo,
-push, publication and tunnel.
+Finish the security check (gitleaks over the new commits, permissions, race check, fuzzing, npm sandbox, browser tests). Then a private
+repo, CI on GitHub, v0.1.0, and the README with real screenshots. The owner has to agree before each repo, push and publication. Git for
+Windows on the owner's computer has to be repaired before the push. The webhook of the test app is switched off.
 
 Checked before this, on 29 December 2026: all Go tests, web tests and 9 of 9 browser tests pass. One test had failed because the clock
 of the Docker machine was set back by about three seconds: new jobs then looked as if they were due later. Fixed in `jobs.sql`.
@@ -53,11 +53,17 @@ On 29 December 2026, with a test organization, eight private test repositories a
 | Fix pull request | right branch, one changed line, the commit SHAs equal the tags; the second run returned the same pull request |
 | Fix with an app that may only read | GitHub answers 422, the page says which permissions to check, nothing was written |
 | Review queue | three pull requests: added risk, less risk, waiting for a check |
+| Webhooks through a temporary tunnel | push, ping, check and installation events arrive and start the right job; a wrong, broken or missing signature gives 401; a push that GitHub delivered again was dropped as already received |
+| `pull_request` event | too large for the slow free tunnel (GitHub gave up after 10 seconds). The stored delivery with GitHub's own signature was handed to the local server instead: accepted once, dropped the second time |
+| App suspended and activated again | the organization disappears at once and is back within 15 seconds, no crash |
+| Expired login token | renewed without the person noticing; a token that GitHub no longer accepts leads to the login page |
 | Anonymous rate limit | `scan` says when the limit resets, exit without a crash |
 
 Found by it: problems in an archived repository were shown as high. They are notes now (D-043).
+After the app was activated again, people saw "no access" for up to five minutes, and the list still showed a suspended organization.
+The rate limit message did not say that a token helps. Both are fixed. The fake GitHub now sends `iss` and `error_uri` like the real one.
 
-Not yet tested with it: webhooks, a person without access to a repository, an expired token, an uninstalled app. These work with the
+Not yet tested with it: a person without access to a repository (needs a second account) and an uninstalled app. Both work with the
 fake GitHub in the tests.
 
 ## Known gaps
