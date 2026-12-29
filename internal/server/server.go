@@ -30,6 +30,8 @@ type Deps struct {
 	Store  *store.Store
 	App    *ghapi.App
 	Log    *slog.Logger
+	// AccessRetry replaces the default RetryTTL of [auth.Auth].
+	AccessRetry time.Duration
 }
 
 type server struct {
@@ -54,6 +56,9 @@ func New(d Deps) (http.Handler, error) {
 	}
 	if s.auth, err = auth.New(d.Config, d.Store, d.Log); err != nil {
 		return nil, err
+	}
+	if d.AccessRetry > 0 {
+		s.auth.RetryTTL = d.AccessRetry
 	}
 	if s.engine, err = rules.New(nil); err != nil {
 		return nil, err

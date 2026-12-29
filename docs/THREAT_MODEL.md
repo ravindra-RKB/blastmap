@@ -53,7 +53,7 @@ flowchart LR
 | Replayed or late webhook | A known delivery id is dropped. A job never trusts the payload, it reads the current state from GitHub | `TestWebhookChecks`, `TestWebhooks` |
 | Reading another org, or a hidden repo | One SQL function decides for every row. Queries have no other way to the data. Foreign keys include the org. Unknown and forbidden look the same (404) | `TestOrgsAreSeparate`, `TestPeopleSeeOnlyTheirRepos`, `TestViewersSeeOnlyTheirRepos`, `TestEveryRouteNeedsLogin` |
 | Leaking hidden data through results | Findings and risks are computed on the part of the graph the viewer may see | `TestPeopleSeeOnlyTheirRepos`, `TestFixHidesPrivateActions` |
-| Access that was removed on GitHub | The access list comes from GitHub with the user's own token and is cached for 5 minutes. Fixes ask GitHub again | `TestLostAccess`, `TestFixAccess` |
+| Access that was removed on GitHub | The access list comes from GitHub with the user's own token and is cached for 5 minutes. An uninstalled or suspended app hides the org at once. Fixes ask GitHub again | `TestLostAccess`, `TestNewAccess`, `TestFixAccess` |
 | Database copy | GitHub tokens are sealed with AES-256-GCM and bound to their row. Session ids are stored as hashes | `TestSeal`, `TestLogin` |
 | Tokens in logs | A type that prints `[redacted]` | `TestSecretIsNeverPrinted` |
 | Stolen session, forged requests | `HttpOnly`, `Secure` with https, `SameSite=Lax`. Writes need a matching `Origin`. OAuth with state and PKCE | `TestWritesFromOtherSites`, `TestLogin`, `TestHeadersAndPages` |

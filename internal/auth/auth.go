@@ -48,6 +48,9 @@ type Auth struct {
 	// AccessTTL is how long a list of repos from GitHub is trusted. A person who
 	// loses access on GitHub loses it here after at most this time.
 	AccessTTL time.Duration
+	// RetryTTL is the same for a list without the wanted org. It is short,
+	// because the app may have been installed a moment ago.
+	RetryTTL time.Duration
 }
 
 // New returns an Auth.
@@ -57,7 +60,7 @@ func New(cfg *config.Config, st *store.Store, log *slog.Logger) (*Auth, error) {
 		return nil, err
 	}
 	return &Auth{
-		cfg: cfg, store: st, seal: seal, log: log, http: &http.Client{Timeout: 20 * time.Second}, access: map[int64]*access{}, AccessTTL: 5 * time.Minute,
+		cfg: cfg, store: st, seal: seal, log: log, http: &http.Client{Timeout: 20 * time.Second}, access: map[int64]*access{}, AccessTTL: 5 * time.Minute, RetryTTL: 10 * time.Second,
 		renewing: make(chan struct{}, maxRenewals),
 	}, nil
 }

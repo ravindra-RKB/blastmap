@@ -243,7 +243,8 @@ stops working and is reported.
 - **Renames:** repos are matched by numeric GitHub id. **Deletes** are soft, so "last seen" still works.
 - **Queue:** one table with `FOR UPDATE SKIP LOCKED`, leases, retries with backoff, and a dead state.
 - **Access:** GitHub login, then the user's own token lists their installations and repos. That list is cached
-  for 5 minutes and passed into every graph query. One SQL function, `may_see`, decides for every edge, so hidden repos are
+  for 5 minutes and passed into every graph query. When the wanted org is not in it, GitHub is asked again after 10 seconds,
+  because the app may just have been installed. One SQL function, `may_see`, decides for every edge, so hidden repos are
   filtered in the database and not in the UI. Findings are computed on what is left.
 
 ### Fix pull requests (phase 4)

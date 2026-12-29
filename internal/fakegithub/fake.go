@@ -389,6 +389,17 @@ func (s *Server) Uninstall(id int64) {
 	}
 }
 
+// Suspend suspends an installation or activates it again.
+func (s *Server) Suspend(id int64, on bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.insts[id].suspended = nil
+	if on {
+		now := s.now()
+		s.insts[id].suspended = &now
+	}
+}
+
 // DeleteRepo removes a repo.
 func (s *Server) DeleteRepo(r *Repo) {
 	s.mu.Lock()

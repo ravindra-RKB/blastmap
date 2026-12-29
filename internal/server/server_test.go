@@ -76,13 +76,14 @@ type env struct {
 	url string
 	w   *jobs.Worker
 	log *safeBuffer
+	in  int64 // the installation on acme
 	cfg *config.Config
 	dep server.Deps
 }
 
 // setup starts the fake GitHub with two unrelated orgs, acme and rival, syncs
 // both and starts BlastMap.
-func setup(t *testing.T) *env {
+func setup(t *testing.T, change ...func(*server.Deps)) *env {
 	t.Helper()
 	e := &env{t: t, gh: fakegithub.NewDemo(), st: testdb.New(t), log: &safeBuffer{}}
 	e.gh.AddOrg("rival", []string{"rita"}, nil)
@@ -98,7 +99,7 @@ func setup(t *testing.T) *env {
 	gh := httptest.NewServer(e.gh)
 	t.Cleanup(gh.Close)
 	e.gh.AddApp("app-1", "client-secret", &appKey().PublicKey, fakegithub.ReadPermissions())
-	e.gh.Install("app-1", "acme")
+	e.in = e.gh.Install("app-1", "acme")
 	e.gh.Install("app-1", "rival")
 	e.gh.AddApp("app-2", "", &appKey().PublicKey, fakegithub.FixerPermissions())
 	e.gh.Install("app-2", "acme")
@@ -125,6 +126,9 @@ func setup(t *testing.T) *env {
 		WebhookSecret: "hook-secret", EncryptionKey: bytes.Repeat([]byte{7}, 32), URL: e.url, APIURL: gh.URL, WebURL: gh.URL,
 	}
 	e.dep = server.Deps{Config: e.cfg, Store: e.st, App: app, Log: log}
+	for _, f := range change {
+		f(&e.dep)
+	}
 	h, err := server.New(e.dep)
 	if err != nil {
 		t.Fatal(err)
@@ -577,6 +581,63 @@ func TestLostAccess(t *testing.T) {
 	kit = e.login("intern-kit")
 	if code, _ := kit.do("GET", "/api/orgs/acme/findings", ""); code != 404 {
 		t.Errorf("still has access: %d", code)
+	}
+}
+
+// An org that was missing in the last answer from GitHub may be there now: the
+// app was just installed or is active again. Nobody should wait for AccessTTL.
+func TestNewAccess(t *testing.T) {
+	e := setup(t, func(d *server.Deps) { d.AccessRetry = time.Nanosecond })
+	suspend := func(on bool) {
+		t.Helper()
+		e.gh.Suspend(e.in, on)
+		if err := orgsync.QueueInstallations(t.Context(), e.st.Queries); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.w.Drain(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	olivia := e.login("olivia")
+	for _, step := range []struct {
+		suspended bool
+		code      int
+	}{{false, 200}, {true, 404}, {false, 200}} {
+		suspend(step.suspended)
+		if code, body := olivia.do("GET", "/api/orgs/acme/findings", ""); code != step.code {
+			t.Errorf("suspended %v: %d %.200s", step.suspended, code, body)
+		}
+		if _, body := olivia.do("GET", "/api/me", ""); strings.Contains(body, `"acme"`) == step.suspended {
+			t.Errorf("suspended %v: %s", step.suspended, body)
+		}
+		if step.suspended {
+			olivia = e.login("olivia") // now the kept answer is without the org
+			olivia.do("GET", "/api/me", "")
+		}
+	}
+}
+
+// Asking for orgs that do not exist must not cause a call to GitHub each time.
+func TestUnknownOrg(t *testing.T) {
+	e := setup(t, func(d *server.Deps) { d.AccessRetry = time.Minute })
+	calls := func() (n int) {
+		for _, r := range e.gh.Requests() {
+			if strings.HasPrefix(r, "GET /user/installations") {
+				n++
+			}
+		}
+		return n
+	}
+	olivia := e.login("olivia")
+	olivia.do("GET", "/api/me", "")
+	before := calls()
+	for range 5 {
+		if code, _ := olivia.do("GET", "/api/orgs/nobody/findings", ""); code != 404 {
+			t.Error(code)
+		}
+	}
+	if n := calls() - before; before == 0 || n != 0 {
+		t.Errorf("%d calls before, %d more for an unknown org", before, n)
 	}
 }
 

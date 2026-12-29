@@ -44,12 +44,48 @@ func (a *Auth) forget(user int64) {
 	delete(a.access, user)
 }
 
-// Orgs returns every org the person may see. The answer comes from GitHub, asked
-// with the person's own token, and is kept for AccessTTL.
+// Orgs returns every org the person may see.
 func (a *Auth) Orgs(ctx context.Context, s *Session) ([]Org, error) {
+	for _, age := range []time.Duration{a.AccessTTL, a.RetryTTL} {
+		orgs, err := a.list(ctx, s, age)
+		if err != nil {
+			return nil, err
+		}
+		if orgs, err = a.current(ctx, orgs); err != nil || len(orgs) > 0 {
+			return orgs, err
+		}
+	}
+	return nil, nil
+}
+
+// current replaces the stored part of the orgs with what the database says now
+// and drops the ones that were suspended or uninstalled.
+func (a *Auth) current(ctx context.Context, orgs []Org) ([]Org, error) {
+	ids := []int64{}
+	for _, o := range orgs {
+		ids = append(ids, *o.InstallationID)
+	}
+	rows, err := a.store.OrgsByInstallation(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := []Org{}
+	for _, row := range rows {
+		for _, o := range orgs {
+			if o.ID == row.ID {
+				out = append(out, Org{row, o.Viewer})
+			}
+		}
+	}
+	return out, nil
+}
+
+// list returns what GitHub says, asked with the person's own token. An answer
+// that is not older than maxAge is used again.
+func (a *Auth) list(ctx context.Context, s *Session, maxAge time.Duration) ([]Org, error) {
 	a.mu.Lock()
 	c := a.access[s.UserID]
-	if c == nil || !c.at.IsZero() && time.Since(c.at) > a.AccessTTL {
+	if c == nil || !c.at.IsZero() && time.Since(c.at) > maxAge {
 		c = &access{done: make(chan struct{})}
 		a.access[s.UserID] = c
 		a.mu.Unlock()
@@ -84,13 +120,15 @@ func (a *Auth) fill(ctx context.Context, s *Session, c *access) {
 
 // Org returns one org by login, or false when the person may not see it.
 func (a *Auth) Org(ctx context.Context, s *Session, login string) (Org, bool, error) {
-	orgs, err := a.Orgs(ctx, s)
-	if err != nil {
-		return Org{}, false, err
-	}
-	for _, o := range orgs {
-		if strings.EqualFold(o.Login, login) {
-			return o, true, nil
+	for _, age := range []time.Duration{a.AccessTTL, a.RetryTTL} {
+		orgs, err := a.list(ctx, s, age)
+		if err != nil {
+			return Org{}, false, err
+		}
+		for _, o := range orgs {
+			if strings.EqualFold(o.Login, login) {
+				return o, true, nil
+			}
 		}
 	}
 	return Org{}, false, nil
