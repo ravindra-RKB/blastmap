@@ -19,6 +19,8 @@ go build -o bin/ ./cmd/blastmap
 .\bin\blastmap.exe scan testdata/repos/vulnerable-release testdata/repos/consumer
 ```
 
+The exit code is 1 when there are findings. That is meant for CI.
+
 A public repo, without a token:
 
 ```powershell
@@ -82,7 +84,7 @@ docker build -t blastmap:local .
 | `diff npm` | 4 real pairs of versions, and made-up hostile archives | Nothing obviously wrong. The container stops archive bombs, symlinks and path traversal |
 | Organization sync, webhooks, web UI, fixes, review page | **Fake GitHub** and a real PostgreSQL | All tests pass, also in a real browser (9 of 9) |
 | One organization cannot read another | Fake GitHub, two unrelated organizations, every API route | Passes |
-| Everything together | A fresh clone in another folder | Build, tests, lint, race check, vulnerability check, fuzzing, sandbox and browser tests pass |
+| Everything together | A fresh clone in another folder | 16 of 16 checks pass: build, tests, lint, race check, vulnerability check, fuzzing, sandbox, browser tests and more |
 
 **How often it is wrong:** on 25 public repos that were not used for tuning, 14 of 387 findings were wrong (3.6 %). Most
 findings repeat the same few actions, so the more honest number counts different problems: 5 of 98 (5 %). An earlier round
@@ -109,7 +111,8 @@ Nine decisions are marked **[owner]** in [DECISIONS.md](DECISIONS.md). They are 
 
 1. **Repair Git.** `git` does not start in your PowerShell: `C:\Program Files\Git\cmd\git.exe` is missing. Install
    [Git for Windows](https://git-scm.com/download/win) again. I did not change it.
-   Drive `C:` is also 99 % full (about 6 GB free). Docker builds need some of that, so free some space first.
+   Drive `C:` is also almost full (about 7 GB free). A part of that is from my Docker builds. `docker builder prune` removes
+   the build cache, also that of your other projects, so I did not run it. The next build is slower afterwards.
 2. **Try the demo** above, and read [DECISIONS.md](DECISIONS.md), at least the entries with **[owner]**.
 3. **Choose a licence.** Without one nobody may use the code.
 4. **Make a test organization** on GitHub. Do not start with a real one. `scripts/demo-org.sh` can fill it with unsafe

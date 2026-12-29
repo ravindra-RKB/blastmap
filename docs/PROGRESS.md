@@ -14,10 +14,13 @@ A new session should read this file first, then DESIGN.md and DECISIONS.md.
 | 5 npm diff | done, tested with real public packages and made-up hostile archives |
 | 6 Review queue | done; the CLI read five real pull requests, everything else was tested against the fake GitHub |
 | Docs, CI, release files | done; CI and release were checked locally, never on GitHub |
-| Final review and clean rerun | in progress |
+| Final review and clean rerun | done: 16 of 16 checks passed in a fresh clone of commit `41b0ead`; only docs changed after it |
 
 ## How to work on it
 
+- The owner reads Hinglish, short and simple. Code, docs and commits are in English, without attribution lines.
+- Ask before pushing, publishing or creating anything on GitHub.
+- Run the lint and the race check alone. Together with other tests they used up 16 GB of memory and blocked the computer.
 - Test database: `docker compose --profile test up -d testdb`, then set
   `BLASTMAP_TEST_DATABASE_URL=postgres://postgres:test@127.0.0.1:55432/postgres`. Tests that need it fail without it.
 - The tests of `internal/fix` need `git` in the PATH.
