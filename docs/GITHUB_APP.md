@@ -10,6 +10,13 @@ can never be written to by BlastMap.
 
 ## App 1: BlastMap (read-only)
 
+For a local setup this opens the form with everything filled in. Put in the name of your organization, compare the form with
+the list below, and continue with step 8.
+
+```powershell
+$org = "YOUR-ORG"; Start-Process "https://github.com/organizations/$org/settings/apps/new?name=blastmap-$org&url=http://localhost:8080&callback_urls%5B%5D=http://localhost:8080/auth/callback&public=false&webhook_active=false&metadata=read&contents=read&actions=read&environments=read&secrets=read&pull_requests=read&checks=read&statuses=read&members=read&events%5B%5D=push&events%5B%5D=pull_request&events%5B%5D=pull_request_review&events%5B%5D=check_suite&events%5B%5D=status&events%5B%5D=repository&events%5B%5D=member&events%5B%5D=membership&events%5B%5D=organization&events%5B%5D=team&events%5B%5D=team_add"
+```
+
 1. Open **Your organization > Settings > Developer settings > GitHub Apps > New GitHub App**.
    Use a test organization first.
 2. **Name:** anything that is still free, for example `blastmap-<your org>`. **Homepage URL:** your BlastMap address.
@@ -47,7 +54,12 @@ a lot of access for two facts. Both are marked as inferred or not analyzed inste
 
 Only for opening pull requests that pin actions and reduce permissions.
 
-1. Create a second app the same way. **Webhook:** not active. No callback URL.
+1. Create a second app the same way. **Webhook:** not active. No callback URL. This opens the form filled in:
+
+   ```powershell
+   $org = "YOUR-ORG"; Start-Process "https://github.com/organizations/$org/settings/apps/new?name=blastmap-fixer-$org&url=http://localhost:8080&public=false&webhook_active=false&metadata=read&contents=write&pull_requests=write&workflows=write"
+   ```
+
 2. **Permissions:**
 
    | Permission | Level | Why |
@@ -65,15 +77,17 @@ with `blastmap/fix-`. It has no code that changes or deletes a branch.
 
 ## Enter the credentials
 
-Copy `.env.example` to `.env`, and put both `.pem` files next to it. `.env` and `*.pem` are in `.gitignore`.
-
-Make the two random values in PowerShell. Run it twice, once for `BLASTMAP_ENCRYPTION_KEY` and once for
-`BLASTMAP_WEBHOOK_SECRET`:
+This copies `.env.example` to `.env` and fills in random values for `BLASTMAP_ENCRYPTION_KEY` and `BLASTMAP_WEBHOOK_SECRET`,
+without showing them:
 
 ```powershell
-$b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)
+if (Test-Path .env) { "There is a .env already, nothing was changed." } else { $t = Get-Content .env.example; foreach ($k in "BLASTMAP_ENCRYPTION_KEY", "BLASTMAP_WEBHOOK_SECRET") { $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); $t = $t -replace "^$k=`$", "$k=$([Convert]::ToBase64String($b))" }; [IO.File]::WriteAllLines("$PWD\.env", $t) }
 ```
 
-On Linux and macOS: `openssl rand -base64 32`.
+On Linux and macOS copy the file yourself, and make each value with `openssl rand -base64 32`.
+
+Then enter the client ID and the client secret. Save the private keys next to `.env` as `blastmap.private-key.pem` and
+`blastmap-fixer.private-key.pem`. For the second app also remove the `#` in front of its two lines. `.env` and `*.pem` are in
+`.gitignore`.
 
 The webhook secret has to be the same in `.env` and in the settings of the app.

@@ -33,7 +33,12 @@ A new session should read this file first, then DESIGN.md and DECISIONS.md.
 
 ## Next step
 
-MORNING.md lists what the owner has to do. After that, the first work is a test with the real GitHub.
+Test with the real GitHub: test organization and apps from the owner, then login, sync, webhooks, fix pull requests, review
+queue and errors. After that a security check, a private repo, CI on GitHub, and v0.1.0. The owner has to agree before each repo,
+push, publication and tunnel.
+
+Checked before this, on 29 December 2026: all Go tests, web tests and 9 of 9 browser tests pass. One test had failed because the clock
+of the Docker machine was set back by about three seconds: new jobs then looked as if they were due later. Fixed in `jobs.sql`.
 
 ## Known gaps
 
