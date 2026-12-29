@@ -44,8 +44,8 @@ $org = "YOUR-ORG"; Start-Process "https://github.com/organizations/$org/settings
 6. **Events:** Push, Pull request, Pull request review, Check suite, Status, Repository, Member, Membership,
    Organization, Team, Team add.
 7. **Where can it be installed:** Only on this account.
-8. Create the app. Copy the **Client ID**, generate a **client secret**, and generate a **private key** (GitHub downloads a
-   `.pem` file).
+8. Create the app and copy the **Client ID**. Then open **Credentials** in the left menu: **Client secrets > New secret**
+   (GitHub shows it only once), and **Key pairs > New key** for the private key, a `.pem` file.
 9. **Install App** in the left menu, choose the organization, and choose the repos.
 
 BlastMap does not ask for `Administration`. That would show branch protection and the default token permission, but it is
@@ -70,7 +70,8 @@ Only for opening pull requests that pin actions and reduce permissions.
    | Repository: Pull requests | read and write | Open the pull request |
    | Repository: Workflows | read and write | GitHub requires it for changes in `.github/workflows` |
 
-3. Generate a private key, copy the client ID, and install the app on the same organization.
+3. Copy the client ID, make a private key under **Credentials > Key pairs**, and install the app on the same organization.
+   This app needs no client secret.
 
 How it is limited: a person has to approve the exact diff, and needs push access to that repo on GitHub at that moment.
 The token is made for one repo and these permissions, and is used once. BlastMap only creates new branches that start
