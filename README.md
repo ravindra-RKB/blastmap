@@ -109,7 +109,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2 # for the ignore file of the base branch
-      - uses: ravindra-RKB/blastmap@ea86970f797c09866652c85db4054fa1b692b939
+      - uses: ravindra-RKB/blastmap@edb62f3dcba172660a5e0c1c34a19e3ff620c9e8
         with:
           fail-on: high # or critical, medium, low, note, never
 ```
