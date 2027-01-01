@@ -35,7 +35,7 @@ jobs:
         with: {ref: "${{ github.event.pull_request.head.sha }}"}
       - run: make
 '
-accept() { printf 'ignore:\n  - entry: "*"\n    reason: accepted\n    expires: "%s"\n' "$(date -u +%Y)-12-31"; }
+accept() { printf 'ignore:\n  - rule: untrusted-checkout\n    reason: accepted\n    expires: "%s"\n' "$(date -u +%Y)-12-31"; }
 
 # make <name>: a repo whose base branch is clean.
 make() {
