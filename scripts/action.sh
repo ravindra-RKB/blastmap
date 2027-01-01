@@ -64,7 +64,8 @@ fi
 bin=$tmp/blastmap
 if [ "$ext" = zip ]; then
 	bin=$bin.exe
-	unzip -q "$tmp/$file" blastmap.exe -d "$tmp"
+	# The Windows runners have no unzip in bash. The tar of Windows reads zip.
+	"$(cygpath -u "$SYSTEMROOT")/System32/tar.exe" -xf "$tmp/$file" -C "$tmp" blastmap.exe
 else
 	tar -xzf "$tmp/$file" -C "$tmp" blastmap
 fi
