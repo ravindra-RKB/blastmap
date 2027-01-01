@@ -92,6 +92,34 @@ HIGH 48  secret-exposed-to-unpinned-action  local/vulnerable-release .github/wor
       -> receives AWS_DEPLOY_KEY  local/consumer .github/workflows/ci.yml:15
 ```
 
+### On every pull request
+
+Save this as `.github/workflows/blastmap.yml`. It also works for pull requests from forks:
+
+```yaml
+name: BlastMap
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2 # for the ignore file of the base branch
+      - uses: ravindra-RKB/blastmap@edb62f3dcba172660a5e0c1c34a19e3ff620c9e8
+        with:
+          fail-on: high # or critical, medium, low, note, never
+```
+
+The action gets no secret and no write access, and it never runs code of the pull request. It checks the SHA-256 of the
+program before it starts it. `.blastmap.yml` is read from the base branch, so a pull request cannot accept its own findings.
+
+The output `sarif` is the path of a SARIF file, which a later step can upload. The action reports every finding in the repo,
+not only new ones. A pull request can also change the workflow itself, so review changes in `.github`.
+
 ### The web app, with a demo organization
 
 You need Docker. The first build takes a few minutes.

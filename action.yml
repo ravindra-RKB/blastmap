@@ -1,0 +1,24 @@
+name: BlastMap scan
+description: Finds GitHub Actions problems in a pull request and shows what an attacker could reach. Needs only read access.
+author: ravindra-RKB
+branding: {icon: shield, color: red}
+inputs:
+  fail-on:
+    description: "Fail at or above this severity: critical, high, medium, low, note or never"
+    default: high
+  path:
+    description: Folder to scan, inside the workspace
+    default: "."
+outputs:
+  sarif:
+    description: Path of the SARIF file. It is also written when the scan finds problems.
+    value: ${{ steps.scan.outputs.sarif }}
+runs:
+  using: composite
+  steps:
+    - id: scan
+      shell: bash
+      env:
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_PATH: ${{ inputs.path }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/action.sh"
