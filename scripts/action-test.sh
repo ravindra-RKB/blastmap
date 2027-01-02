@@ -4,7 +4,7 @@ set -euo pipefail
 script=$(cd "$(dirname "$0")" && pwd)/action.sh
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-export RUNNER_TEMP=$work/temp GITHUB_REPOSITORY=acme/shop GITHUB_OUTPUT=$work/output
+export RUNNER_TEMP=$work/temp GITHUB_REPOSITORY=acme/shop GITHUB_OUTPUT=$work/output GITHUB_STEP_SUMMARY=$work/summary
 mkdir "$RUNNER_TEMP"
 if [ -z "${RUNNER_OS:-}" ]; then
 	case $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac
@@ -55,6 +55,7 @@ merge() {
 run() {
 	local code=0
 	: >"$GITHUB_OUTPUT"
+	: >"$GITHUB_STEP_SUMMARY"
 	GITHUB_EVENT_NAME=${event:-pull_request} GITHUB_SHA=${sha:-$(git rev-parse HEAD)} bash "${with:-$script}" >"$work/log" 2>&1 || code=$?
 	if [ "$code" != "$2" ] || ! grep -qF -- "$3" "$work/log"; then
 		echo "FAIL $1: exit $code, want $2 and \"$3\""
@@ -98,4 +99,61 @@ git add -A && git commit -qm accept
 printf '%s' "$bad" >.github/workflows/bad.yml
 merge
 run "the base branch accepted it" 0 "No open finding"
+
+# has <text>: the summary holds it.
+has() { grep -qF -- "$1" "$GITHUB_STEP_SUMMARY" || { echo "FAIL: no \"$1\" in the summary"; cat "$GITHUB_STEP_SUMMARY"; exit 1; }; }
+has "1 accepted finding."
+has "No open finding at or above"
+
+# Every kind of text that could leave its table cell, in names that a pull
+# request can choose: the job, the action and its ref.
+make hostile
+cat >.github/workflows/bad.yml <<'EOF'
+on: pull_request_target
+permissions: {contents: write}
+jobs:
+  "`|</code><img src=x onerror=alert(1)> ``` $`x`$":
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: "${{ github.event.pull_request.head.sha }}"}
+      - run: make
+  "@octocat [click](https://evil.example) www.evil.example a@evil.example #1":
+    runs-on: ubuntu-latest
+    steps:
+      - uses: "evil/x@`|<b>**@octocat\n## fake\r\n| a | b |\u2028\u202Etxt\e[31m\\"
+        with: {t: "${{ secrets.TOKEN }}"}
+      - uses: "evil/long@LONG"
+        with: {t: "${{ secrets.TOKEN }}"}
+EOF
+long=$(printf 'x%.0s' $(seq 5000))
+sed -i.bak "s/LONG/$long/" .github/workflows/bad.yml && rm .github/workflows/bad.yml.bak
+merge
+run "hostile names" 1 "findings at or above"
+has "**Failed:** "
+has "| \`high\` | \`untrusted-checkout\` | \`.github/workflows/bad.yml\` | \`8\` | "
+has "@octocat [click](https://evil.example)"
+has "1 thing was not analyzed."
+# Outside of the code spans only the text of BlastMap itself is left.
+if tr -d '\r' <"$GITHUB_STEP_SUMMARY" | sed 's/`[^`]*`/C/g' | grep -vxE '|### BlastMap|\*\*Failed:\*\* [0-9]+ findings? at or above C\.|\| Severity \| Rule \| File \| Line \| Path \||\| --- \| --- \| --- \| --- \| --- \||\| C \| C \| C \| C \| C( → (C|\.\.\.))* \||Not in the table: [a-z0-9 ,]*\. [a-z0-9 ]*\. The log of the step has the details\.'; then
+	echo "FAIL: this text left its code span"
+	exit 1
+fi
+for c in '\033' '\342\200\250' '\342\200\256'; do # escape, line separator, right-to-left
+	if LC_ALL=C grep -qF -- "$(printf "$c")" "$GITHUB_STEP_SUMMARY"; then
+		echo "FAIL: the summary holds the control character $c"
+		exit 1
+	fi
+done
+[ "$(awk '{ if (length($0) > m) m = length($0) } END { print m }' "$GITHUB_STEP_SUMMARY")" -lt 1000 ] || { echo "FAIL: a long name was not cut"; exit 1; }
+
+make many
+{
+	printf 'on: push\njobs:\n'
+	for i in $(seq 150); do printf '  j%s:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: evil/a%s@v1\n        with: {t: "${{ secrets.TOKEN }}"}\n' "$i" "$i"; done
+} >.github/workflows/many.yml
+merge
+INPUT_FAIL_ON=never run "many findings" 0 "No open finding"
+has "The table shows the worst 100 of "
+[ "$(grep -c 'evil/a' "$GITHUB_STEP_SUMMARY")" = 100 ] || { echo "FAIL: the table is not limited"; exit 1; }
 echo "all passed"
