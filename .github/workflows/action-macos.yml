@@ -6,12 +6,12 @@ on:
     branches: [main]
     paths:
       - action.yml
-      - scripts/action*.sh
+      - scripts/action*
       - .github/workflows/action-macos.yml
   pull_request:
     paths:
       - action.yml
-      - scripts/action*.sh
+      - scripts/action*
       - .github/workflows/action-macos.yml
   schedule:
     - cron: "47 4 * * 1"
