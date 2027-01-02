@@ -1,0 +1,40 @@
+# GitHub sometimes has no free macOS machine and cancels the job. It has its own
+# workflow, so that this does not mark the CI of a good commit as failed.
+name: Action on macOS
+on:
+  push:
+    branches: [main]
+    paths:
+      - action.yml
+      - scripts/action*
+      - .github/workflows/action-macos.yml
+  pull_request:
+    paths:
+      - action.yml
+      - scripts/action*
+      - .github/workflows/action-macos.yml
+  schedule:
+    - cron: "47 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: action-macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  action:
+    name: Action on macos-latest
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2 # the action reads the ignore file of the base branch
+      - run: bash scripts/action-test.sh
+      - uses: ./
+        with:
+          fail-on: low
