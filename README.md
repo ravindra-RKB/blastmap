@@ -109,7 +109,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2 # for the ignore file of the base branch
-      - uses: ravindra-RKB/blastmap@edb62f3dcba172660a5e0c1c34a19e3ff620c9e8
+      - uses: ravindra-RKB/blastmap@39ce9976e77aceb1b5508ce09c101adebe3a4f49
         with:
           fail-on: high # or critical, medium, low, note, never
 ```
@@ -117,8 +117,13 @@ jobs:
 The action gets no secret and no write access, and it never runs code of the pull request. It checks the SHA-256 of the
 program before it starts it. `.blastmap.yml` is read from the base branch, so a pull request cannot accept its own findings.
 
-The output `sarif` is the path of a SARIF file, which a later step can upload. The action reports every finding in the repo,
-not only new ones. A pull request can also change the workflow itself, so review changes in `.github`.
+The summary page of the job shows a table of the findings, which needs `jq` (GitHub's own runners have it). The output
+`sarif` is the path of a SARIF file, which a later step can upload. A pull request can also change the workflow itself, so
+review changes in `.github`.
+
+The action counts every finding in the repo, not only those that the pull request adds. If your repo has old findings, start
+with `fail-on: never`: the check then shows them and does not fail. Fix them, or accept them in `.blastmap.yml`, and then
+choose a level.
 
 ### The web app, with a demo organization
 
