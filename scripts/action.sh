@@ -2,6 +2,7 @@
 # Runs "blastmap scan" for action.yml. The checked out files can come from a
 # stranger's fork: they are read and never run, and no token is used.
 set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
 
 version=0.1.0
 # SHA-256 of each archive of that release. Whoever pins the commit of this
@@ -65,9 +66,9 @@ bin=$tmp/blastmap
 if [ "$ext" = zip ]; then
 	bin=$bin.exe
 	# The Windows runners have no unzip in bash. The tar of Windows reads zip.
-	"$(cygpath -u "$SYSTEMROOT")/System32/tar.exe" -xf "$tmp/$file" -C "$tmp" blastmap.exe
+	"$(cygpath -u "$SYSTEMROOT")/System32/tar.exe" -xf "$tmp/$file" -C "$tmp" blastmap.exe || fail "the download could not be unpacked"
 else
-	tar -xzf "$tmp/$file" -C "$tmp" blastmap
+	tar -xzf "$tmp/$file" -C "$tmp" blastmap || fail "the download could not be unpacked"
 fi
 
 # A pull request must not be able to accept its own findings, so the ignore
@@ -107,6 +108,18 @@ sarif=$tmp/blastmap.sarif
 scan --format sarif --output "$sarif" --fail-on "$INPUT_FAIL_ON" || code=$?
 [ -s "$sarif" ] || fail "the SARIF file was not written"
 echo "sarif=$sarif" >>"$GITHUB_OUTPUT"
+
+# The summary is an extra. Without it the result of the check stays the same.
+summary() {
+	command -v jq >/dev/null || return
+	scan --format json --output "$tmp/report.json" --fail-on never || return
+	jq -r --arg fail "$INPUT_FAIL_ON" -f "$here/action-summary.jq" "$tmp/report.json" >"$tmp/summary.md" || return
+	cat "$tmp/summary.md" >>"$GITHUB_STEP_SUMMARY"
+}
+if [ -n "${GITHUB_STEP_SUMMARY:-}" ] && ! summary 2>/dev/null; then
+	echo "::warning title=BlastMap::The job summary could not be written. It needs jq. The log of this step lists the findings."
+fi
+
 case $code in
 0) echo "No open finding at or above the level \"$INPUT_FAIL_ON\"." ;;
 1)
